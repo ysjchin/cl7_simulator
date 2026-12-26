@@ -1,0 +1,32 @@
+import test from 'node:test'; import assert from 'node:assert/strict';
+import { Session } from '../js/drive/session.js'; import { makeRoad } from '../js/world/sites.js'; import { buildSpec } from '../js/sim/spec.js'; import { stockBuild, presetBuild } from '../js/data/parts.js';
+
+const spec = buildSpec(stockBuild()), touge = { road: makeRoad('touge'), lim: 3.62, lane: -1.85, spawn: { s: -14, d: -1.85 } }, hw = { road: makeRoad('highway'), lim: [-7.1, 6.2], lanes: [-3.125, .525, 4.175], lane: .525, spawn: { s: 237, d: .525 } };
+const F = 1 / 60;
+// a careful robot: full steering help, brakes for the bend that `advice` points at
+function lap(s, limit = 400, push = 1) { for (let t = 0; t < limit; t += F) { const a = s.advice(), over = s.car.kmh - (a ? a.v * push : 999); s.input.brake = a && a.q > .62 ? Math.min(1, a.q) : 0; s.input.throttle = s.input.brake ? 0 : over > 0 && a.x < 30 ? .1 : .9; s.update(F); const e = s.events.splice(0).find(e => e.type === 'lap'); if (e) return e; } return null; }
+
+test('automatic car laps the mountain road without touching the rail', () => {
+  const s = new Session({ spec, world: touge, site: 'touge', mode: 'auto', steer: 'auto' }); s.reset({ running: true });
+  const e = lap(s); assert.ok(e, 'finished a lap'); assert.equal(e.hits, 0); assert.ok(e.t > 95 && e.t < 220, `lap ${e.t.toFixed(1)} s`); assert.equal(e.splits.length, 2); console.log(`    lap ${e.t.toFixed(1)} s, splits ${e.splits.map(x => x.toFixed(1))}`);
+});
+test('stopwatch on the expressway agrees with the figures sheet', () => {
+  const s = new Session({ spec, world: hw, site: 'highway', mode: 'auto', steer: 'auto' }); s.reset({ running: true }); s.input.throttle = 1; let a, b;
+  for (let t = 0; t < 30 && !b; t += F) { s.update(F); for (const e of s.events.splice(0)) { if (e.type === 't100') a = e.t; if (e.type === 't400') b = e; } }
+  assert.ok(a > 7 && a < 9.6, `0-100 ${a}`); assert.ok(b.t > 15 && b.t < 17.4, `0-400 ${b?.t}`); console.log(`    0-100 ${a.toFixed(2)} s, 0-400 ${b.t.toFixed(2)} s @ ${b.v.toFixed(0)}`);
+  s.input.throttle = 0; s.input.brake = 1; let d; for (let t = 0; t < 12 && !d; t += F) { s.update(F); d = s.events.splice(0).find(e => e.type === 'b100'); } assert.ok(d.d > 36 && d.d < 48, `100-0 ${d?.d}`);
+});
+test('hitting the rail scrubs speed and turns the car back', () => {
+  const s = new Session({ spec, world: touge, site: 'touge', mode: 'auto', steer: 'free' }); s.reset({ running: true }); s.input.throttle = .6; for (let t = 0; t < 14; t += F) s.update(F);
+  assert.ok(s.hits > 0); assert.ok(Math.abs(s.at.d) <= 3.7); assert.ok(Number.isFinite(s.car.x)); assert.equal(s.dir, 1);
+});
+test('manual: dropping the clutch stalls it, slipping it gets away', () => {
+  const go = drop => { const s = new Session({ spec, world: touge, site: 'touge', mode: 'manual', steer: 'auto' }); s.input.clutch = 1; s.update(F); assert.equal(s.start(), ''); for (let t = 0; t < 2; t += F) s.update(F); assert.equal(s.gear(1), ''); s.input.hand = 0; s.input.throttle = drop ? 0 : .16;
+    for (let t = 0; t < 5; t += F) { s.input.clutch = drop ? 0 : Math.max(0, .62 - t * .13); s.update(F); } return s; };
+  const a = go(true); assert.ok(a.car.stalls === 1 && !a.car.on); const b = go(false); assert.ok(b.car.on && b.car.kmh > 8, `rolling at ${b.car.kmh.toFixed(0)} km/h`);
+  assert.equal(b.gear(2), 'clutch');
+});
+test('lane changes on the expressway settle in the next lane', () => {
+  const s = new Session({ spec, world: hw, site: 'highway', mode: 'auto', steer: 'auto' }); s.reset({ running: true }); s.input.throttle = .5; for (let t = 0; t < 14; t += F) s.update(F);
+  s.input.steer = 1; for (let t = 0; t < .5; t += F) s.update(F); s.input.steer = 0; for (let t = 0; t < 6; t += F) s.update(F); assert.ok(Math.abs(s.at.d - 4.175) < .35, `d ${s.at.d.toFixed(2)}`);
+});

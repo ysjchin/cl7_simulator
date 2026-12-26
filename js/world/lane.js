@@ -1,0 +1,46 @@
+// The practice street: an old uphill road with a masonry wall and banyans on the left, workshops on the
+// right. A 60 m piece repeats for ever, sheared to whatever gradient is asked for.
+import * as THREE from '../../vendor/three/three.module.min.js';
+import { LANE } from './sites.js';
+import { asphalt, paving, masonry, facades, foliage, texture, rng, FONT, ZH, canvas } from './paint.js';
+import { lam, basic, merge, tint, instances, treeCards } from './build.js';
+
+const P = LANE.period, COPIES = 7, HALF = 3.7;
+const plane = (w, h, u = 1, v = 1, u0 = 0, v0 = 0) => { const g = new THREE.PlaneGeometry(w, h), U = g.attributes.uv; for (let i = 0; i < U.count; i++) U.setXY(i, u0 + U.getX(i) * u, v0 + U.getY(i) * v); return g; };
+const box = (w, h, d, c, x, y, z, dy = .12) => tint(new THREE.BoxGeometry(w, h, d).translate(x, y, z), c, dy);
+export function buildLane({ slope = 0 } = {}) {
+  const group = new THREE.Group(), slide = new THREE.Group(), r = rng(3); group.add(slide);
+  const add = (geo, mat, { shadow = true, order = 0 } = {}) => { const m = new THREE.InstancedMesh(geo, mat, COPIES), M = new THREE.Matrix4(); for (let i = 0; i < COPIES; i++) m.setMatrixAt(i, M.makeTranslation(0, 0, (1.5 - i) * P)); m.frustumCulled = false; m.receiveShadow = shadow; m.renderOrder = order; slide.add(m); return m; };
+  // road and pavements, cut every few metres so the shear stays smooth
+  const roadT = texture(asphalt({ width: 2 * HALF, length: 10, gutter: .28, tracks: [[1.2, .45], [2.7, .45], [4.8, .45], [6.3, .45]], seed: 14, lines: [[HALF, .1, '#efeee6', 3, 2], [.42, .07, '#e2b33a'], [.56, .07, '#e2b33a'], [2 * HALF - .42, .07, '#e2b33a'], [2 * HALF - .56, .07, '#e2b33a']] }));
+  add(plane(2 * HALF, P, 1, P / 10).rotateX(-Math.PI / 2), lam({ map: roadT }));
+  const pave = lam({ map: texture(paving()) }); add(merge([-1, 1].map(f => plane(2.7, P, 1.35, P / 2).rotateX(-Math.PI / 2).translate(f * (HALF + .15 + 1.35), .14, 0))), pave);
+  add(merge([-1, 1].map(f => box(.15, .22, P, '#b9b6ab', f * (HALF + .075), .04, 0))), lam({ vertexColors: true }));
+  // workshops on the right
+  const facT = texture(facades(), { repeat: false }), fac = lam({ map: facT, emissive: '#ffffff', emissiveMap: facT, emissiveIntensity: .16 }), order = [0, 1, 3, 2, 0, 3], X = HALF + 2.85, walls = []; order.forEach((k, i) => { const h = 16 * [1, .82, .9, 1, .78, .94][i]; walls.push(plane(10, h, .25, h / 16, k * .25, 0).rotateY(-Math.PI / 2).translate(X, h / 2 + .14, -P / 2 + 5 + i * 10)); }); add(merge(walls), fac);
+  const roof = []; order.forEach((k, i) => { const h = 16 * [1, .82, .9, 1, .78, .94][i], z = -P / 2 + 5 + i * 10; roof.push(box(12, .3, 10, '#8f8c84', X + 6, h + .2, z), box(12, 6, .1, ['#b5ab98', '#8fa394', '#a2a6ab', '#b9a294', '#b5ab98', '#a2a6ab'][i], X + 6, h - 2.8, z - 4.95)); });
+  // hanging signs, drawn on one small sheet
+  const T = [['大押', '#b3121f', '#ffe9a8'], ['汽車維修', '#0b4f93', '#ffffff'], ['冰室', '#f2ead6', '#b3121f'], ['五金', '#135a3b', '#f7e7a8']], hangT = texture(canvas(512, 512, (g, w) => T.forEach(([t, bg, fg], i) => { const x = i * 128; g.fillStyle = bg; g.fillRect(x, 0, 128, 512); g.strokeStyle = fg; g.lineWidth = 5; g.strokeRect(x + 8, 8, 112, 496); const n = [...t], s = Math.min(100, 440 / n.length); g.font = `900 ${s}px ${ZH}`; g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'middle'; n.forEach((c, k) => g.fillText(c, x + 64, 256 + (k - (n.length - 1) / 2) * s * 1.1)); })), { repeat: false }), hang = [];
+  for (const [i, z, y, h] of [[0, -21, 7.4, 3.4], [1, -8, 6.7, 3.8], [2, 9, 7.6, 3.0], [3, 22, 6.6, 3.2]]) { for (const f of [1, -1]) hang.push(plane(1.05, h, .25, 1, i * .25, 0).rotateY(f > 0 ? 0 : Math.PI).translate(X - 1.35, y, z + f * .1)); roof.push(box(1.07, h, .17, '#3a3c3f', X - 1.35, y, z), box(1.0, .06, .06, '#55585b', X - .5, y + h / 2 - .2, z), box(1.0, .06, .06, '#55585b', X - .5, y - h / 2 + .2, z)); }
+  add(merge(hang), lam({ map: hangT, emissive: '#ffffff', emissiveMap: hangT, emissiveIntensity: .18 }));
+  // left: masonry wall with a coping, banyans above
+  const WX = -(HALF + 2.85), wall = [plane(P, 5.4, P / 6, .9).rotateY(Math.PI / 2 - 0).translate(0, 0, 0)]; { const g = wall[0], Q = g.attributes.position; for (let i = 0; i < Q.count; i++) { const y = Q.getY(i) + 2.7; Q.setXYZ(i, WX - y * .10, y + .1, Q.getZ(i)); } g.computeVertexNormals(); } add(wall[0], lam({ map: texture(masonry()) }));
+  roof.push(box(.7, .22, P, '#a8a598', WX - .72, 5.6, 0)); add(merge([plane(60, P).rotateX(-Math.PI / 2).translate(WX - 31, 5.5, 0)]), lam({ color: '#6f7f52' }));
+  // railings, lamp posts, meters, bollards
+  for (let z = -P / 2; z < P / 2; z += 2) if (z < -14 || z > 6) { roof.push(box(.05, 1.0, .05, '#8b9094', -(HALF + .32), .64, z)); roof.push(box(.04, .04, 2, '#a4a9ac', -(HALF + .32), 1.12, z + 1), box(.03, .03, 2, '#a4a9ac', -(HALF + .32), .75, z + 1), box(.03, .03, 2, '#a4a9ac', -(HALF + .32), .40, z + 1)); }
+  for (const z of [-22, 8]) { roof.push(tint(new THREE.CylinderGeometry(.06, .10, 7.8, 8).translate(-(HALF + .5), 3.9, z), '#8f9598'), box(1.7, .08, .08, '#8f9598', -(HALF - .3), 7.75, z), box(.6, .10, .24, '#d9d8cc', -(HALF - 1.1), 7.70, z)); }
+  for (const z of [-26, -12, 1, 14, 27]) roof.push(tint(new THREE.CylinderGeometry(.05, .05, .95, 8).translate(HALF + .35, .6, z), '#c7a51c'), box(.02, .1, .12, '#1b1c1e', HALF + .30, .95, z));
+  add(merge(roof), lam({ vertexColors: true }));
+  // parked light van and hatchback, right-hand kerb
+  const car = (z, body, van) => { const x = HALF - 1.05, h = van ? 1.92 : 1.42, L = van ? 4.7 : 3.9, S = [], k = van ? [[-.5, .5], [-.5, .98], [-.40, 1.12], [-.24, 1.9], [.46, 1.92], [.5, 1.0], [.5, .4]] : [[-.5, .4], [-.49, .78], [-.26, .92], [-.10, 1.40], [.26, 1.42], [.46, .98], [.5, .5]]; const sh = new THREE.Shape(k.map(([a, b]) => new THREE.Vector2(a * L, b))); sh.lineTo(.5 * L, .28); sh.lineTo(-.5 * L, .28); const g = new THREE.ExtrudeGeometry(sh, { depth: 1.62, bevelEnabled: true, bevelSize: .05, bevelThickness: .05, bevelSegments: 1 }).translate(0, 0, -.81).rotateY(-Math.PI / 2).translate(x, 0, z); S.push(tint(g.index ? g.toNonIndexed() : g, body, .15));
+    const wy = van ? 1.42 : 1.13, wh = van ? .52 : .36; for (const f of [-1, 1]) S.push(box(.02, wh, L * (van ? .62 : .5), '#1d2225', x + f * .87, wy, z + L * .03, 0)); S.push(tint(new THREE.PlaneGeometry(1.4, wh + .12).rotateX(van ? -.22 : -.75).rotateY(Math.PI).translate(x, wy + .06, z - L * (van ? .345 : .20) - .02), '#1d2225'), tint(new THREE.PlaneGeometry(1.35, wh).translate(x, wy, z + L * (van ? .5 : .40) + .04), '#1d2225'), box(1.2, .12, .05, '#7d1016', x, .82, z + L * .5 + .05), box(.52, .13, .04, '#e9c71c', x, .62, z + L * .5 + .06));
+    for (const a of [-.32, .31]) for (const f of [-1, 1]) S.push(tint(new THREE.CylinderGeometry(.31, .31, .2, 18).rotateZ(Math.PI / 2).translate(x + f * .75, .31, z + a * L), '#17181a'), tint(new THREE.CylinderGeometry(.18, .18, .21, 14).rotateZ(Math.PI / 2).translate(x + f * .75, .31, z + a * L), '#a9acaf')); return S; };
+  add(merge([...car(-20, '#e9e8e2', true), ...car(18, '#8d3a34', false)].map(g => g.index ? g : g)), lam({ vertexColors: true, side: THREE.DoubleSide }));
+  // trees over the wall
+  const leafM = basic({ map: texture(foliage(), { repeat: false, aniso: 4 }), alphaTest: .42, side: THREE.DoubleSide }), t = [[], [], [], []]; for (let c = 0; c < COPIES; c++) for (let i = 0; i < 15; i++) { const k = i % 3, h = 6 + r() * 5, z = (1.5 - c) * P - P / 2 + (i + r() * .6) * 4; t[k].push([WX - 2.2 - r() * 7, 5.1, z, r() * 3, h * 1.15, h, h * 1.15, ['#ffffff', '#dfe6d4', '#fff6e2'][r() * 3 | 0]]); t[3].push([WX - 1.2 - r(), 5.35, z + 1, r() * 3, 3.2, 1.3 + r(), 3.2]); }
+  t.forEach((l, k) => slide.add(instances(treeCards(k, 3), leafM, l)));
+  // stand-in for a road: straight north, constant gradient, two lanes
+  const road = { straight: true, slope, length: Infinity, locate(x, z, hint, o = {}) { o.i = 0; o.s = -z; o.d = x; o.x = 0; o.z = z; o.tx = 0; o.tz = -1; o.g = road.slope; o.b = 0; o.k = 0; o.y = -z * road.slope; o.yaw = 0; return o; }, at(s, d = 0, o = {}) { o.x = d; o.z = -s; o.y = s * road.slope; o.tx = 0; o.tz = -1; o.g = road.slope; o.b = 0; o.k = 0; o.yaw = 0; return o; } };
+  slide.matrixAutoUpdate = false; const place = z => { const c = Math.round(z / P) * P; slide.matrix.set(1, 0, 0, 0, 0, 1, -road.slope, -c * road.slope, 0, 0, 1, c, 0, 0, 0, 1); slide.matrixWorldNeedsUpdate = true; }; place(0);
+  return { road, group, sky: 'street', lim: [-2.95, 2.95], lane: -1.85, spawn: { s: 0, d: -1.85 }, slide, setSlope(v) { road.slope = v; place(0); }, update(o) { place(o.z); } };
+}

@@ -1,0 +1,123 @@
+// A drive: the car on a road, the driver aids, the barriers and the stopwatch.
+// No DOM and no three.js here, so the tests can take it out for a lap.
+import { Vehicle } from '../sim/vehicle.js';
+import { AutoClutch, autoGear } from '../sim/driver.js';
+import { G, clamp } from '../sim/spec.js';
+
+const DT = .001, ORDER = [-1, 0, 1, 2, 3, 4, 5, 6];
+export const START = 6;                                                   // timing line on the mountain road, metres
+
+export class Session {
+  // world: { road, lim, lane, lanes?, spawn }; mode: manual | easy | auto; steer: auto | assist | free
+  constructor({ spec, world, site = 'lane', mode = 'manual', steer = 'auto' }) {
+    this.world = world; this.site = site; this.car = new Vehicle(spec); this.box = new AutoClutch(); this.events = [];
+    this.input = { throttle: 0, brake: 0, clutch: 0, steer: 0, hand: 0 }; this.at = {}; this.p = {};
+    this.lim = Array.isArray(world.lim) ? world.lim : [-world.lim, world.lim]; this.setMode(mode); this.steer = steer;
+    this.reset();
+  }
+  setMode(m) { this.mode = m; this.box.reset(); this.drive = 1; }
+  setSpec(spec) { this.car.setSpec(spec); }
+  say(type, o = {}) { this.events.push({ type, ...o }); }
+
+  // put the car back on the line. `here` keeps the place along the road
+  reset({ here = false, running = this.car.on } = {}) {
+    const w = this.world, sp = w.spawn, s = here ? this.at.s ?? sp.s : sp.s, lane = here ? this.laneAt(this.at.d ?? sp.d) : sp.d;
+    w.road.at(s, lane, this.p); this.laneD = lane; this.car.reset({ x: this.p.x, z: this.p.z, yaw: this.p.yaw, running });
+    this.hint = -1; this.locate(); this.hits = 0; this.wall = 0; this.scrape = 0; this.t = 0; this.idle = 0; this.swerve = 0;
+    this.run = { armed: true, on: false, t: 0, d: 0, t60: null, t100: null, t400: null, v400: null }; this.brk = null;
+    if (!here || !this.lap) this.lap = { on: false, t: 0, n: 0, sector: 0, splits: [], hits: 0, last: this.at.s };
+    this.lap.last = this.at.s; this.box.reset();
+    if (this.mode === 'manual') this.input.hand = 1; else { this.input.hand = 0; this.drive = 1; if (running) this.car.gear = 1; }
+  }
+  laneAt(d) { const L = this.world.lanes; return L ? L.reduce((a, b) => Math.abs(b - d) < Math.abs(a - d) ? b : a) : this.world.lane; }
+  locate() {
+    const c = this.car, o = this.world.road.locate(c.x, c.z, this.hint, this.at), fx = -Math.sin(c.yaw), fz = -Math.cos(c.yaw), lx = fz, lz = -fx;
+    this.hint = o.i; this.dir = fx * o.tx + fz * o.tz >= 0 ? 1 : -1;
+    c.road.slopeF = o.g * (o.tx * fx + o.tz * fz) + o.b * (-o.tz * fx + o.tx * fz); c.road.slopeL = o.g * (o.tx * lx + o.tz * lz) + o.b * (-o.tz * lx + o.tx * lz);
+  }
+
+  // ---- the driver's hands ------------------------------------------------------
+  start() {
+    const c = this.car; if (c.on || c.crank > 0) { c.stop(); return ''; }
+    if (this.mode !== 'manual') { c.gear = 0; c.ctl.clutch = 1; c.start(); this.wantFirst = true; return ''; }
+    if (!c.start()) return 'clutch'; return '';
+  }
+  gear(g) { const why = this.car.shift(g); if (why) this.say('grind', { why, g }); else this.say('gear', { g }); return why; }
+  paddle(d) {
+    const c = this.car; if (this.mode === 'manual') { const g = ORDER[ORDER.indexOf(c.gear) + d]; return g === undefined ? 'end' : this.gear(g); }
+    const from = this.box.busy ? this.box.target : c.gear, g = from + d; if (g < -1 || g > c.s.gears.length) return 'end';
+    if (this.box.request(c, g)) { this.say('gear', { g }); return ''; }
+    if (d < 0 && g > 0) this.say('deny', { why: 'speed' }); else if (g < 0) this.say('deny', { why: 'moving' }); return 'deny';
+  }
+
+  // steering that keeps to a line `d` metres off centre
+  follow(d) {
+    const c = this.car, s = c.s, v = Math.max(1, Math.abs(c.u)), ld = clamp(4.5 + v * .55, 6, 46), q = this.dir, p = this.world.road.at(this.at.s + q * ld, d * q, this.p), dx = p.x - c.x, dz = p.z - c.z, sy = Math.sin(c.yaw), cy = Math.cos(c.yaw);
+    const a = Math.atan2(dx * cy - dz * sy, -dx * sy - dz * cy), k = 2 * Math.sin(a) / Math.max(ld, Math.hypot(dx, dz) * .9), lock = s.steer.lock * Math.PI / 180;
+    return clamp((Math.atan(s.L * k) + v * v * k * .0021 + (v * k + c.r) * .035) / lock, -1, 1);
+  }
+  steering(dt) {
+    const c = this.car, s = c.s, v = Math.abs(c.u), lock = s.steer.lock * Math.PI / 180, room = clamp(Math.atan(s.L * 1.3 * s.tyre.mu * G / Math.max(v * v, 1)) + .075, 0, lock) / lock;
+    let t = this.input.steer * room;
+    if (this.steer !== 'free' && c.u > -.5) {
+      const L = this.world.lanes, x = this.input.steer; let d;
+      if (L) { if (Math.abs(x) > .45 && !this.swerve) { const i = L.indexOf(this.laneAt(this.laneD)); this.laneD = L[clamp(i + Math.sign(x), 0, L.length - 1)]; this.swerve = 1; } else if (Math.abs(x) < .25) this.swerve = 0; d = this.laneD; } else d = this.world.lane + x * 1.5;
+      const auto = this.follow(d); t = this.steer === 'auto' ? auto : clamp(t + auto * .55, -room, room);
+    }
+    const rate = (this.steer === 'auto' ? 2.4 : 3.4) * dt; c.ctl.steer += clamp(t - c.ctl.steer, -rate, rate);
+  }
+
+  update(dt) {
+    const c = this.car, i = this.input, n = Math.max(1, Math.round(dt / DT)), h = dt / n; this.t += dt; this.steering(dt);
+    c.ctl.brake = i.brake; c.ctl.hand = i.hand; const stalls = c.stalls, u0 = c.u, x0 = c.odo;
+    if (this.mode === 'manual') { c.ctl.clutch = i.clutch; c.ctl.throttle = i.throttle; for (let k = 0; k < n; k++) c.step(h); }
+    else {
+      if (this.wantFirst && c.on) { this.wantFirst = false; c.ctl.clutch = 1; c.gear = this.drive; }
+      if (this.mode === 'auto') { const g = autoGear(c, i.throttle, i.brake, this.box); if (g) this.box.request(c, g); }
+      for (let k = 0; k < n; k++) { this.box.update(c, h, i.throttle); c.step(h); }
+    }
+    for (const e of c.events.splice(0)) this.events.push(e);
+    this.locate(); this.barrier(dt); this.clock(dt, u0, c.odo - x0); if (c.stalls > stalls) this.run.on = false;
+  }
+
+  // the rail: lose the speed going into it, scrub along it, get turned back to the road
+  barrier(dt) {
+    const c = this.car, o = this.at, [a, b] = this.lim; this.scrape = Math.max(0, this.scrape - dt * 4); this.wall = Math.max(0, this.wall - dt);
+    const over = o.d < a ? o.d - a : o.d > b ? o.d - b : 0; if (!over) return;
+    const nx = -o.tz, nz = o.tx, sy = Math.sin(c.yaw), cy = Math.cos(c.yaw); c.x -= nx * over; c.z -= nz * over;
+    let vx = -sy * c.u - cy * c.v, vz = -cy * c.u + sy * c.v; const vn = vx * nx + vz * nz, out = vn * Math.sign(over); if (out <= 0) return;
+    let vt = vx * o.tx + vz * o.tz; const loss = Math.min(Math.abs(vt), out * .55 + 2.2 * dt); vt -= Math.sign(vt) * loss; const back = -vn * .18; vx = o.tx * vt + nx * back; vz = o.tz * vt + nz * back;
+    c.u = -vx * sy - vz * cy; c.v = -vx * cy + vz * sy; const to = o.yaw + (this.dir < 0 ? Math.PI : 0), e = Math.atan2(Math.sin(to - c.yaw), Math.cos(to - c.yaw)); c.yaw += e * Math.min(1, out * .16 + dt * 3); c.r = c.r * .3 + e * 1.2; for (let k = 0; k < 4; k++) c.w[k] = c.u / c.s.tyre.R;
+    this.scrape = Math.min(1, .25 + out * .3); if (out > 1.1 && !this.wall) { this.hits++; this.lap.hits++; this.say('hit', { hard: out }); } this.wall = .6;
+  }
+
+  // ---- stopwatch -----------------------------------------------------------------
+  clock(dt, u0, moved) {
+    const c = this.car, R = this.run, v = c.kmh, v0 = u0 * 3.6;
+    if (Math.abs(c.u) < .15) { this.idle += dt; if (this.idle > .25 && !R.armed) Object.assign(R, { armed: true, on: false }); } else this.idle = 0;
+    if (R.armed && !R.on && c.u > .15) { R.roll = (R.roll || 0) + moved; if (R.roll > .3) Object.assign(R, { armed: false, on: true, t: 0, d: 0, t60: null, t100: null, t400: null, v400: null, roll: 0 }); } else if (R.armed) R.roll = 0;
+    if (R.on) {
+      R.t += dt; R.d += moved; const cross = k => R.t - dt * (v - k) / Math.max(1e-6, v - v0);
+      if (R.t60 === null && v >= 60) R.t60 = cross(60); if (R.t100 === null && v >= 100) { R.t100 = cross(100); this.say('t100', { t: R.t100 }); }
+      if (R.d >= 400) { R.t400 = R.t - (R.d - 400) / Math.max(1, c.u); R.v400 = v; R.on = false; this.say('t400', { t: R.t400, v }); }
+      if (v < v0 - .02 && (this.input.brake > .1 || c.u < 1)) R.on = false;
+    }
+    // stopping distance from 100, taken whenever the driver really brakes from above it
+    if (this.input.brake > .4) { if (!this.brk && v0 >= 100 && v < 100) this.brk = { d: 0, t: 0 }; else if (this.brk) { this.brk.d += moved; this.brk.t += dt; if (c.u < .3) { this.say('b100', { d: this.brk.d, t: this.brk.t }); this.brk = null; } } } else if (v < 99.9 || v > 101) this.brk = null;
+    // laps
+    const len = this.world.road.length; if (!isFinite(len) || this.site !== 'touge') return;
+    const L = this.lap, s = this.at.s, passed = x => { const a = ((x - L.last) % len + len) % len, b = ((s - L.last) % len + len) % len; return b < len / 2 && a <= b && a > 0 && b > 0; };
+    if (L.on) L.t += dt;
+    if (this.dir > 0 && c.u > 0) {
+      if (passed(START)) { if (L.on && L.sector === 3) { const over = ((s - START) % len + len) % len / Math.max(1, c.u); this.say('lap', { t: L.t - over, hits: L.hits, splits: [...L.splits] }); L.n++; } Object.assign(L, { on: true, t: 0, sector: 1, splits: [], hits: 0 }); this.say('line'); }
+      else if (L.on && L.sector < 3 && passed(START + len * L.sector / 3)) { L.splits.push(L.t); this.say('split', { n: L.sector, t: L.t }); L.sector++; }
+    }
+    L.last = s;
+  }
+  // fastest sensible speed for the bend coming up, km/h, and how far away it is
+  advice() {
+    const r = this.world.road; if (!r.K) return null; const v = Math.max(3, this.car.u), mu = this.car.s.tyre.mu; let worst = null;
+    for (let x = 4; x < 160; x += 4) { const k = Math.abs(r.at(this.at.s + this.dir * x, 0, this.p).k), vc = Math.sqrt(mu * .86 * G / Math.max(k, 1e-4)), need = (v * v - vc * vc) / (2 * x), q = need / (mu * G * .7); if (!worst || q > worst.q) worst = { q, v: vc * 3.6, x, k }; }
+    return worst;
+  }
+}
