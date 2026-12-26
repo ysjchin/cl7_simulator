@@ -3,10 +3,11 @@ import * as THREE from '../../vendor/three/three.module.min.js';
 import { makeRoad } from './sites.js';
 import { asphalt, grass, shotcrete, concrete, foliage, towers, lightPool, glow, signs, signCard, texture, rng } from './paint.js';
 import { lam, basic, smooth, ribbon, merge, tint, instances, treeCards } from './build.js';
+import { Fleet } from './cars.js';
 
 export const LANES = [-3.125, .525, 4.175];                               // left to right, lane centres
 export const RUN = { s: 240 };                                            // standing-start line
-export function buildHighway() {
+export function buildHighway({ traffic } = {}) {
   const road = makeRoad('highway'), N = road.n, group = new THREE.Group(), r = rng(11), L = -8.1, R = 6.9, W = R - L;
   const add = (geo, mat, order) => { const m = new THREE.Mesh(geo, mat); m.receiveShadow = true; if (order) m.renderOrder = order; group.add(m); return m; };
   const lane = x => x - L, roadT = texture(asphalt({ width: W, length: 18, tracks: LANES.flatMap(c => [[lane(c - .75), .4], [lane(c + .75), .4]]), base: [88, 89, 94], seed: 9,
@@ -46,5 +47,6 @@ export function buildHighway() {
   stand(signCard('dist', 3.2, .8), RUN.s + 400, L - .6, 2.1, face); stand(tint(new THREE.BoxGeometry(.1, 2.4, .1).translate(0, 1.2, -.05), '#6d7478'), RUN.s + 400, L - .6, 0, steel);
   const strip = (s, l) => { const a = ribbon(road, i => [-4.8, 0, 5.85].map(d => [d, .012, 0]), { from: 0, to: 1 }), P = a.attributes.position; [[s, -4.8], [s, 0], [s, 5.85], [s + l, -4.8], [s + l, 0], [s + l, 5.85]].forEach(([q, d], i) => { const p = road.at(q, d); P.setXYZ(i, p.x, p.y + .012, p.z); }); a.computeVertexNormals(); paint.push(a); }; strip(RUN.s, .35); strip(RUN.s + 400, .35);
   add(merge(steel), lam({ vertexColors: true })); add(merge(face), signM); add(merge(paint), lam({ color: '#efeee6', polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: THREE.DoubleSide }));
-  return { road, group, sky: 'dusk', lim: [-7.1, 6.2], lanes: LANES, lane: LANES[1], spawn: { s: RUN.s - 2.6, d: LANES[1] }, points, glowT, twoWay: { from: M0, lanes: [M0 + 2.7, M0 + 6.4, M0 + 10] } };
+  let fleet = null; const update = o => { const l = o.s?.others; if (!l) return; if (!fleet) { fleet = new Fleet(l, glowT); group.add(fleet.group); } fleet.update(road); };
+  return { road, group, traffic: !!traffic, update, sky: 'dusk', lim: [-7.1, 6.2], lanes: LANES, lane: LANES[1], spawn: { s: RUN.s - 2.6, d: LANES[1] }, points, glowT, twoWay: { from: M0, lanes: [M0 + 2.7, M0 + 6.4, M0 + 10] } };
 }

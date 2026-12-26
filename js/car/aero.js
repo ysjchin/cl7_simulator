@@ -178,7 +178,7 @@ export const WING = {
 const PIPES = kit => (kit ? { x: 3664, y: 550, z: 350, r: 50 } : { x: 3640, y: 548, z: 292, r: 40 });
 export const TIPS = {
   oem(shop, kit) { tip(shop, kit ? 'pipeBlack' : 'pipe', kit ? 50 : 37, .15, kit); },
-  cat60(shop, kit) { tip(shop, 'chrome', kit ? 51 : 46, .16, kit); },
+  cat60(shop, kit) { tip(shop, kit ? 'pipeBlack' : 'chrome', kit ? 51 : 46, .16, kit); },            // black through the kit's cut-outs, as on the car it was drawn from
   ti70(shop, kit) { tip(shop, 'burnt', kit ? 53 : 50, .18, kit); },
 };
 function tip(shop, mat, r, len, kit) {

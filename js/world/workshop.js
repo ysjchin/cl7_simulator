@@ -3,6 +3,7 @@
 import * as THREE from '../../vendor/three/three.module.min.js';
 import { canvas, texture, tileNoise, rng, FONT, ZH } from './paint.js';
 import { lam, basic, merge, tint } from './build.js';
+import { loadProps, put } from './props.js';
 
 const W = 9.6, L = 13.5, H = 4.3, CZ = 1.39;                              // room, centred on the car's wheelbase
 const floorArt = () => canvas(1024, 1024, (g, w, h) => {
@@ -38,10 +39,27 @@ export function buildWorkshop(renderer) {
   const dark = new THREE.Scene(), was = tubes.material.color.clone(); { const c = room.clone(true); c.position.z = 0; c.position.y = -.75; dark.add(c); c.traverse(m => { if (m.isMesh) { m.material = m.material.clone(); if (m.geometry === tubes.geometry) m.material.color.setScalar(26); else if (m.material.isMeshStandardMaterial) m.material = basic({ map: m.material.map, color: '#8f9394' }); else if (m.material.isMeshBasicMaterial) m.material.color.multiplyScalar(m.material.map ? .62 : .5); } }); }
   const pm = new THREE.PMREMGenerator(renderer), env = pm.fromScene(dark, .012, .1, 40).texture; pm.dispose(); dark.traverse(m => m.material?.dispose?.()); void was;
   const light = new THREE.Group(); light.add(new THREE.HemisphereLight('#f6faff', '#8b8f8c', .55)); const key = new THREE.DirectionalLight('#ffffff', .7); key.position.set(1.4, 6, -3); light.add(key); group.add(light);
-  return { group, env, room, props: { left: sideL, right: sideR, back, front },
+  loadProps().then(k => k && furnish(k, { left: sideL, right: sideR, back, floor: room }));
+  return { group, env, room,
     update(cam) { const x = cam.position.x, z = cam.position.z - CZ; for (const w of walls) { if (w.userData.up) w.visible = cam.position.y < H - .1; else { const [a, b] = w.userData.out; w.visible = x * a + z * b < (a ? W / 2 : L / 2) - .05; } } },
   };
 }
+// a tyre lying on its side, 215/45R17
+const TYRE = [[.214, -.086], [.232, -.106], [.286, -.108], [.309, -.090], [.312, 0], [.309, .090], [.286, .108], [.232, .106], [.214, .086]];
+const tyre = (x, y, z, flat) => { const g = new THREE.LatheGeometry(TYRE.map(([r, h]) => new THREE.Vector2(r, h)), 26); if (!flat) g.rotateX(Math.PI / 2); return tint(g.translate(x, y, z), '#2a2c2f', .3); };
+// Tools and machines round the walls. A wall that is hidden takes its furniture with it. Everything faces +x as stored.
+function furnish(k, at) {
+  const R = W / 2, H2 = Math.PI / 2, PI = Math.PI, solid = lam({ vertexColors: true, emissive: '#ffffff', emissiveIntensity: .012 }), soft = basic({ map: texture(blot(), { repeat: false }), color: '#000000', transparent: true, depthWrite: false, opacity: .62, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  const rack = (x, z) => { const l = [put(k.tyres, [x, 0, z], H2)]; for (const y of [.42, .995]) for (let i = 0; i < 5; i++) l.push(tyre(x, y, z - .46 + i * .23)); return l; };
+  const lay = (wall, list, shade) => { const m = new THREE.Mesh(merge(list), solid); wall.add(m); const s = new THREE.Mesh(merge(shade.map(([x, z, w, l]) => new THREE.PlaneGeometry(w, l).rotateX(-Math.PI / 2).translate(x, .006, z))), soft); s.renderOrder = 1; wall.add(s); };
+  lay(at.right, [put(k.drum, [R - .40, 0, -5.9]), put(k.drum, [R - .42, 0, -5.15], 1.9), ...rack(R - .36, -4.0), put(k.chest, [R - .30, 0, -2.75], PI), put(k.bench, [R - .36, 0, -1.55], PI), put(k.bench, [R - .36, 0, -.28], PI), put(k.can, [R - .42, .90, -1.9], .6), put(k.can, [R - .75, 0, .72], 2.2), put(k.changer, [R - .85, 0, 2.6], PI), put(k.balancer, [R - .40, 0, 4.4], PI)],
+    [[R - .40, -5.5, 1.0, 1.9], [R - .36, -4.0, .95, 1.75], [R - .30, -2.75, .75, 1.1], [R - .36, -.92, 1.0, 3.0], [R - .85, 2.6, 1.9, 1.9], [R - .40, 4.4, .9, 1.5]]);
+  lay(at.left, [put(k.bench, [-R + .36, 0, 2.6]), put(k.bench, [-R + .36, 0, 3.87]), put(k.chest, [-R + .30, 0, 5.0]), ...rack(-R + .36, .9), put(k.ext, [-R + .16, .62, -2.7], 0), put(k.drum, [-R + .42, 0, -4.4]), ...[0, 1, 2, 3].map(i => tyre(-R + .46, .11 + i * .218, -5.4, true))],
+    [[-R + .36, 3.2, 1.0, 3.0], [-R + .30, 5.0, .75, 1.1], [-R + .36, .9, .95, 1.75], [-R + .42, -4.4, .95, .95], [-R + .46, -5.4, .95, .95]]);
+  lay(at.back, [put(k.scooter, [-2.6, 0, L / 2 - 1.05], .5), put(k.crane, [R - 1.6, 0, L / 2 - 1.6], .35)], [[-2.6, L / 2 - 1.05, 2.0, 1.1]]);
+  lay(at.floor, [put(k.jack, [2.15, 0, -3.35], 2.5), put(k.stand, [2.75, 0, -2.45], .4), put(k.stand, [3.0, 0, -2.8], 1.2)], [[2.15, -3.35, 1.0, .75], [2.87, -2.62, .8, .8]]);
+}
+const blot = () => canvas(64, 64, (g, w) => { const im = g.createImageData(w, w), d = im.data; for (let j = 0; j < w; j++) for (let i = 0; i < w; i++) { const x = Math.abs(i / (w - 1) * 2 - 1), y = Math.abs(j / (w - 1) * 2 - 1), q = Math.max(0, 1 - Math.hypot(Math.max(0, x - .55), Math.max(0, y - .55)) / .45); d[(j * w + i) * 4 + 3] = 255 * q * q * (3 - 2 * q); } g.putImageData(im, 0, 0); });
 // soft contact shadow, drawn once
 export function contact(w = 2.7, l = 5.7) {
   const S = 128, D = canvas(S, S * 2, (g, a, b) => { const im = g.createImageData(a, b), d = im.data; const box = (x, y, hx, hy, r) => { const dx = Math.max(0, Math.abs(x) - hx), dy = Math.max(0, Math.abs(y) - hy); return Math.max(0, 1 - Math.hypot(dx, dy) / r); };

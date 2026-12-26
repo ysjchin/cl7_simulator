@@ -1,4 +1,5 @@
 // CL7 工房: workshop on one side, road on the other. This file only connects the pieces.
+import './compat.js';
 import { Stage, CAMS } from './stage.js';
 import { Sound } from './audio/sound.js';
 import { Session } from './drive/session.js';
@@ -39,7 +40,7 @@ class Drive {
   frame(dt) {
     const { s, coach, app } = this, snd = app.sound; this.ctl.read(dt); s.update(dt);
     for (const e of s.events.splice(0)) {
-      coach.event(e); if (e.type === 'grind') snd.event('grind'); else if (e.type === 'hit') { snd.event('hit'); } else if (e.type === 'gear' && s.mode === 'auto') snd.event('click');
+      coach.event(e); if (e.type === 'grind') snd.event('grind'); else if (e.type === 'hit' || e.type === 'crash') { snd.event('hit'); } else if (e.type === 'gear' && s.mode === 'auto') snd.event('click');
       else if (e.type === 't100' && s.site !== 'lane') { const n = this.record('t100', e.t); if (s.site !== 'highway') continue; coach.say('good', `0–100：${e.t.toFixed(2)} 秒`, n ? '新紀錄。' : `最快 ${this.best.t100.toFixed(2)} 秒。`, 3); } else if (e.type === 't400' && s.site === 'highway') { const n = this.record('t400', e.t); coach.say('good', `0–400：${e.t.toFixed(2)} 秒`, `尾速 ${e.v.toFixed(0)} km/h。${n ? '新紀錄。' : `最快 ${this.best.t400.toFixed(2)} 秒。`}`, 5); }
       else if (e.type === 'b100') { this.hud.b100 = e.d; const n = s.site === 'highway' && this.record('b100', e.d); coach.say('good', `100–0：${e.d.toFixed(1)} 米`, `用咗 ${e.t.toFixed(1)} 秒。${n ? '新紀錄。' : ''}`, 4); } else if (e.type === 'lap') { this.hud.lastLap = e.t; const old = this.best.lap, clean = !e.hits, n = clean && this.record('lap', e.t); if (n) this.best.splits = e.splits; coach.say('good', `圈速 ${time(e.t)}`, !clean ? `撞過 ${e.hits} 次欄，唔計紀錄。` : n ? (old ? `快咗 ${(old - e.t).toFixed(2)} 秒，新紀錄。` : '第一個紀錄。') : `差 ${(e.t - old).toFixed(2)} 秒。`, 6); }
       else if (e.type === 'split' && this.best.splits?.[e.n - 1]) { const d = e.t - this.best.splits[e.n - 1]; coach.say(d <= 0 ? 'good' : 'warn', `分段 ${e.n}`, `${d <= 0 ? '快' : '慢'} ${Math.abs(d).toFixed(2)} 秒。`, 3); }

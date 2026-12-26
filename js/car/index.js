@@ -68,7 +68,7 @@ export class Car {
     this.hoodSkin.material = P.hood === 'oem' ? this.paintHood : M.carbon;
     this.slot('seat', P.seat, this.body, () => buildSeats(M, this.atlas, P.seat)); this.slot('rear', P.strip, this.body, () => buildRear(M, this.atlas, P.strip));
     this.slot('steer', P.steer, this.rim, () => buildSteering(M, this.atlas, P.steer)); this.slot('knob', P.knob, this.lever, () => buildKnob(M, this.atlas, P.knob));
-    this.slot('bay', k('intake', 'header', 'base', 'boost'), this.bayGroup, () => buildBay(M, this.atlas, build)); this.slot('under', k('exhaust', 'clutch', 'lsd', 'susp', 'arb'), this.underGroup, () => buildUnder(M, build));
+    this.slot('bay', k('intake', 'header', 'base', 'boost', 'brace'), this.bayGroup, () => buildBay(M, this.atlas, build)); this.slot('under', k('exhaust', 'clutch', 'lsd', 'susp', 'arb'), this.underGroup, () => buildUnder(M, build));
     const wk = k('wheel', 'tyre'), bk = k('brake');
     this.wheels.forEach((w, i) => {
       this.slot('w' + i, wk, w.spin, () => i ? this.slots.w0.obj.clone() : buildWheel(M, build));

@@ -3,6 +3,7 @@
 import { Vehicle } from '../sim/vehicle.js';
 import { AutoClutch, autoGear } from '../sim/driver.js';
 import { G, clamp } from '../sim/spec.js';
+import { Traffic } from './traffic.js';
 
 const DT = .001, ORDER = [-1, 0, 1, 2, 3, 4, 5, 6];
 export const START = 6;                                                   // timing line on the mountain road, metres
@@ -12,7 +13,7 @@ export class Session {
   constructor({ spec, world, site = 'lane', mode = 'manual', steer = 'auto' }) {
     this.world = world; this.site = site; this.car = new Vehicle(spec); this.box = new AutoClutch(); this.events = [];
     this.input = { throttle: 0, brake: 0, clutch: 0, steer: 0, hand: 0 }; this.at = {}; this.p = {};
-    this.lim = Array.isArray(world.lim) ? world.lim : [-world.lim, world.lim]; this.setMode(mode); this.steer = steer;
+    this.lim = Array.isArray(world.lim) ? world.lim : [-world.lim, world.lim]; this.setMode(mode); this.steer = steer; this.traffic = world.traffic ? new Traffic(world) : null; this.me = { s: 0, d: 0, u: 0, len: 4.665, wid: 1.76 };
     this.reset();
   }
   setMode(m) { this.mode = m; this.box.reset(); this.drive = 1; }
@@ -26,7 +27,7 @@ export class Session {
     this.hint = -1; this.locate(); this.hits = 0; this.wall = 0; this.scrape = 0; this.t = 0; this.idle = 0; this.swerve = 0;
     this.run = { armed: true, on: false, t: 0, d: 0, t60: null, t100: null, t400: null, v400: null }; this.brk = null;
     if (!here || !this.lap) this.lap = { on: false, t: 0, n: 0, sector: 0, splits: [], hits: 0, last: this.at.s };
-    this.lap.last = this.at.s; this.box.reset();
+    this.lap.last = this.at.s; this.box.reset(); if (!here || !this.others) this.traffic?.reset(this.at.s, lane); this.others = this.traffic?.cars;
     if (this.mode === 'manual') this.input.hand = 1; else { this.input.hand = 0; this.drive = 1; if (running) this.car.gear = 1; }
   }
   laneAt(d) { const L = this.world.lanes; return L ? L.reduce((a, b) => Math.abs(b - d) < Math.abs(a - d) ? b : a) : this.world.lane; }
@@ -80,7 +81,7 @@ export class Session {
       for (let k = 0; k < n; k++) { this.box.update(c, h, i.throttle); c.step(h); }
     }
     for (const e of c.events.splice(0)) this.events.push(e);
-    this.locate(); this.barrier(dt); this.clock(dt, u0, c.odo - x0); if (c.stalls > stalls) this.run.on = false;
+    this.locate(); this.barrier(dt); this.meet(dt); this.clock(dt, u0, c.odo - x0); if (c.stalls > stalls) this.run.on = false;
   }
 
   // the rail: lose the speed going into it, scrub along it, get turned back to the road
@@ -92,6 +93,24 @@ export class Session {
     let vt = vx * o.tx + vz * o.tz; const loss = Math.min(Math.abs(vt), out * .55 + 2.2 * dt); vt -= Math.sign(vt) * loss; const back = -vn * .18; vx = o.tx * vt + nx * back; vz = o.tz * vt + nz * back;
     c.u = -vx * sy - vz * cy; c.v = -vx * cy + vz * sy; const to = o.yaw + (this.dir < 0 ? Math.PI : 0), e = Math.atan2(Math.sin(to - c.yaw), Math.cos(to - c.yaw)); c.yaw += e * Math.min(1, out * .16 + dt * 3); c.r = c.r * .3 + e * 1.2; for (let k = 0; k < 4; k++) c.w[k] = c.u / c.s.tyre.R;
     this.scrape = Math.min(1, .25 + out * .3); if (out > 1.1 && !this.wall) { this.hits++; this.lap.hits++; this.say('hit', { hard: out }); } this.wall = .6;
+  }
+
+  // ---- other vehicles, moving or parked --------------------------------------------
+  meet(dt) {
+    const c = this.car, o = this.at, me = this.me, P = this.world.parked; if (!this.traffic && !P) return; me.s = o.s; me.d = o.d; me.u = c.u * this.dir; this.traffic?.step(dt, me);
+    if (P) for (const q of P.list) this.touch({ ...q, s: q.s + P.period * Math.round((o.s - q.s) / P.period), u: 0, m: Infinity }, q.s + P.period * Math.round((o.s - q.s) / P.period) - o.s);
+    else for (const q of this.traffic.cars) this.touch(q, this.traffic.gap(o.s, q.s));
+  }
+  touch(q, ds) {
+    const c = this.car, o = this.at, me = this.me, dd = q.d - o.d, px = (q.len + me.len) / 2 - Math.abs(ds), py = (q.wid + me.wid) / 2 - Math.abs(dd); if (px <= 0 || py <= 0) return;
+    const qu = q.u * (q.dir ?? 1), m = c.s.m, k = q.m === Infinity ? 1 : q.m / (q.m + m), first = !this.wall, sy = Math.sin(c.yaw), cy = Math.cos(c.yaw);
+    if (px < py * 1.6 || Math.abs(me.u - qu) > 9 && px < 1.2) {                                       // nose to tail
+      const f = Math.sign(ds) || 1, close = (me.u - qu) * f; c.x -= o.tx * px * f; c.z -= o.tz * px * f; if (close <= 0) return; const dv = close * k * 1.12 * f; me.u -= dv; c.u -= dv * this.dir; c.v *= .5; for (let i = 0; i < 4; i++) c.w[i] = c.u / c.s.tyre.R; if (q.m !== Infinity) q.u = Math.max(0, q.u + dv * m / q.m * (q.dir ?? 1)); this.scrape = Math.min(1, .3 + close * .1);
+      if (close > .8 && first) { this.hits++; this.lap.hits++; this.say('crash', { hard: close, ahead: f * this.dir > 0 }); } this.wall = .6;
+    } else {                                                                                            // side by side
+      const f = Math.sign(dd) || 1, nx = -o.tz * f, nz = o.tx * f; c.x -= nx * py; c.z -= nz * py; const vn = (-sy * c.u - cy * c.v) * nx + (-cy * c.u + sy * c.v) * nz; if (vn > 0) { c.v += vn * (cy * nx - sy * nz) * 1.1; const to = o.yaw + (this.dir < 0 ? Math.PI : 0); c.yaw += Math.atan2(Math.sin(to - c.yaw), Math.cos(to - c.yaw)) * .3; c.r *= .4; c.u *= 1 - Math.min(.2, vn * .04); }
+      this.scrape = Math.min(1, .3 + Math.abs(vn) * .3); if (vn > .5 && first) { this.hits++; this.lap.hits++; this.say('crash', { hard: vn, side: true }); } this.wall = .6;
+    }
   }
 
   // ---- stopwatch -----------------------------------------------------------------

@@ -7,8 +7,11 @@ export function h(tag, props = {}, ...kids) {
   }
   for (const c of kids.flat(3)) if (c !== null && c !== undefined && c !== false) e.append(c.nodeType ? c : document.createTextNode(c)); return e;
 }
-// fires on touch, because phones drop "click" while another finger is down
-export function tap(el, fn) {
+// an ordinary button. It waits for the finger to lift, so a list can be scrolled by its buttons, and iOS
+// only counts a finished tap as permission for sound, sharing and motion
+export function tap(el, fn) { el.addEventListener('click', fn); return el; }
+// a control used while driving: fires on touch, because phones drop "click" while another finger is down
+export function press(el, fn) {
   el.addEventListener('pointerdown', e => { if (e.button > 0) return; e.preventDefault(); el.classList.add('down'); fn(e); });
   for (const n of ['pointerup', 'pointercancel', 'pointerleave']) el.addEventListener(n, () => el.classList.remove('down'));
   el.addEventListener('click', e => { if (e.detail === 0) fn(e); }); return el;

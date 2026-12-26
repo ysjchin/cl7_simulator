@@ -1,5 +1,5 @@
 // What you read while driving: a rev strip in the colours of the CL7 cluster, speed, gear, the coach and the clock.
-import { h, tap, num, time, fitCanvas } from './dom.js';
+import { h, press as tap, num, time, fitCanvas } from './dom.js';
 import { gearName } from '../drive/controls.js';
 import { DRILLS } from '../drive/coach.js';
 

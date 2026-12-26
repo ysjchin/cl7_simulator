@@ -19,6 +19,7 @@ export class Coach {
     if (e.type === 'deny') this.say('warn', '入唔到波', e.why === 'speed' ? '車速太高，落呢個波會超轉。' : '停定晒先入得後波。', 2);
     if (e.type === 'overrev') this.say('bad', `超轉 ${num(e.rpm)}`, '波太低。揀高一個波，或者慢啲放極子。', 3);
     if (e.type === 'gear' && e.g !== 0) { const c = this.s.car; this.down = e.g > 0 && e.g < this.was; if (Math.abs(c.u) > 2) this.J = { arm: true }; if (e.g === 3 && this.vt) this.tickOff('vtec'); this.vt = false; this.was = e.g; }
+    if (e.type === 'crash') this.say('bad', '撞車', e.side ? '打橫擦到隔籬架車。轉線前望清楚。' : e.ahead ? '撞到前面架車，留多啲車距。' : '俾後面架車撞到。', 2.6);
     if (e.type === 'hit') this.say('bad', '撞欄', '入彎前收慢啲，望實彎位出口。', 2.4);
   }
   update(dt) {

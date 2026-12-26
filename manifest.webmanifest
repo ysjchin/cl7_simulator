@@ -1,0 +1,19 @@
+{
+  "name": "CL7 工房",
+  "short_name": "CL7 工房",
+  "description": "Honda Accord Euro R（CL7）模擬器：改裝、上馬力機、練極子、行山路。",
+  "lang": "zh-HK",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#15181a",
+  "theme_color": "#15181a",
+  "categories": ["games"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-512-mask.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

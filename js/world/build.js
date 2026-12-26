@@ -20,9 +20,10 @@ export function runs(n, test, min = 4) {
   if (out.length > 1 && out[0][0] === 0 && out[out.length - 1][1] === n - 1) { const l = out.pop(); out[0][0] = l[0] - n; } return out;
 }
 export function merge(list) {
-  const pos = [], nor = [], uv = [], col = [], idx = []; let o = 0;
-  for (const g of list) { const P = g.attributes.position, N = g.attributes.normal, U = g.attributes.uv, C = g.attributes.color, n = P.count; pos.push(...P.array); nor.push(...N.array); if (U) uv.push(...U.array); else uv.push(...new Array(n * 2).fill(0)); if (C) col.push(...C.array); else col.push(...new Array(n * 3).fill(1)); if (g.index) for (const i of g.index.array) idx.push(i + o); else for (let i = 0; i < n; i++) idx.push(i + o); o += n; g.dispose(); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); return g;
+  let nv = 0, ni = 0; for (const g of list) { const n = g.attributes.position.count; nv += n; ni += g.index ? g.index.count : n; }
+  const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), uv = new Float32Array(nv * 2), col = new Float32Array(nv * 3).fill(1), idx = new (nv > 65535 ? Uint32Array : Uint16Array)(ni); let o = 0, k = 0;
+  for (const g of list) { const P = g.attributes.position, N = g.attributes.normal, U = g.attributes.uv, C = g.attributes.color, n = P.count; pos.set(P.array, o * 3); nor.set(N.array, o * 3); if (U) uv.set(U.array, o * 2); if (C) col.set(C.array, o * 3); if (g.index) for (const i of g.index.array) idx[k++] = i + o; else for (let i = 0; i < n; i++) idx[k++] = i + o; o += n; g.dispose(); }
+  const g = new THREE.BufferGeometry(); for (const [n, a, w] of [['position', pos, 3], ['normal', nor, 3], ['uv', uv, 2], ['color', col, 3]]) g.setAttribute(n, new THREE.BufferAttribute(a, w)); g.setIndex(new THREE.BufferAttribute(idx, 1)); return g;
 }
 // one colour over a whole geometry
 export function tint(g, c, dy = 0) { const k = new THREE.Color(c), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) { const s = dy ? 1 + dy * g.attributes.normal.getY(i) : 1; a[i * 3] = k.r * s; a[i * 3 + 1] = k.g * s; a[i * 3 + 2] = k.b * s; } g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g; }

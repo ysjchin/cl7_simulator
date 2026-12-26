@@ -1,5 +1,5 @@
 // Everything a thumb, a tilt, a key or a game controller can do to the car.
-import { h, tap, tick } from '../ui/dom.js';
+import { h, press as tap, tick } from '../ui/dom.js';
 import { clamp } from '../sim/spec.js';
 
 const KEYS = { KeyW: 'g', ArrowUp: 'g', KeyS: 'b', ArrowDown: 'b', Space: 'b', KeyC: 'c', KeyA: 'l', ArrowLeft: 'l', KeyD: 'r', ArrowRight: 'r' };
