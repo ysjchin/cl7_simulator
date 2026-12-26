@@ -108,6 +108,10 @@ export const PARTS = [
     { id: 'rear', name: '後防傾桿加粗', note: '減推頭，車尾靈活啲。', fx: s => { s.susp.arbR *= 1.9; } },
     { id: 'both', name: '前後加粗', note: '側傾大減，平衡同原廠差唔多。', fx: s => { s.susp.arbF *= 1.55; s.susp.arbR *= 1.9; } },
   ] },
+  { id: 'brace', group: 'chassis', name: '頂巴', view: 'bay', options: [
+    { id: 'none', name: '無', note: '' },
+    { id: 'alu', name: '鋁合金前頂巴', note: '車頭剛性好啲，入彎反應直接啲。', fx: all(kg(3, 1), s => { s.susp.arbF *= 1.04; s.tyre.alphaP *= .985; }) },
+  ] },
   { id: 'tyre', group: 'chassis', name: '車軨', view: 'side', options: [
     { id: 'oem', name: '原廠級 215/45R17', note: '' },
     { id: 'sport', name: '高性能街軨 225/45R17', note: '濕乾都有返咁上下抓地力。', fx: s => { s.tyre.mu *= 1.1; s.tyre.w = 225; s.tyre.alphaP *= .94; } },
@@ -126,6 +130,7 @@ export const PARTS = [
     { id: 'six', name: '17×7.5 六幅鍛造', note: '每隻約 7.4 kg。', fx: wheel(7.4, 7.5, 17) },
     { id: 'twelve', name: '17×8 十二幅輕量', note: '每隻約 7.3 kg。', fx: wheel(7.3, 8, 17) },
     { id: 'ten', name: '17×8 十幅鍛造', note: '每隻約 6.9 kg。', fx: wheel(6.9, 8, 17) },
+    { id: 'y5', name: '18×8.5 五組 Y 幅', note: '每隻約 8.6 kg。', fx: wheel(8.6, 8.5, 18) },
     { id: 'mesh', name: '18×8 網幅', note: '每隻約 9.4 kg，靚但重啲。', fx: wheel(9.4, 8, 18) },
   ] },
   { id: 'wheelColour', group: 'wheels', name: '轆色', view: 'wheel', swatch: true, options: [
@@ -144,30 +149,34 @@ export const PARTS = [
     { id: 'black', name: '黑', c: '#1c1d1f' },
   ] },
 
-  // ───────── body (the car itself stays Premium White Pearl)
+  // ───────── body
+  { id: 'paint', group: 'body', name: '車身顏色', view: 'side', swatch: true, options: [
+    { id: 'black', name: '黑', c: '#0b0c0e' },
+    { id: 'white', name: '白', c: '#f3f2ee' },
+  ] },
   { id: 'lip', group: 'body', name: '頭唇', view: 'front', options: [
     { id: 'oem', name: '原廠泵把', note: '' },
-    { id: 'white', name: '白色頭唇', note: '同車身一色。', fx: s => { s.aero.clF += .035; s.aero.cd -= .003; } },
+    { id: 'kit', name: '同色前包圍', note: '下半截換上落地式包圍，連橢圓霧燈。', fx: s => { s.aero.clF += .035; s.aero.cd -= .003; } },
     { id: 'carbon', name: '碳纖分流板', note: '前軸下壓力多啲。', fx: s => { s.aero.clF += .09; s.aero.cd += .006; } },
   ] },
   { id: 'skirt', group: 'body', name: '裙腳', view: 'side', options: [
     { id: 'oem', name: '原廠門檻飾板', note: '' },
-    { id: 'white', name: '白色裙腳', note: '' },
+    { id: 'kit', name: '同色裙腳', note: '' },
     { id: 'carbon', name: '碳纖裙腳', note: '' },
   ] },
   { id: 'rearlip', group: 'body', name: '尾唇', view: 'rear', options: [
     { id: 'oem', name: '原廠後泵把', note: '' },
-    { id: 'white', name: '白色後下擾流', note: '', fx: s => { s.aero.clR += .015; } },
+    { id: 'kit', name: '同色後包圍', note: '兩邊開位，尾喉外露。', fx: s => { s.aero.clR += .015; } },
     { id: 'carbon', name: '碳纖擴散器', note: '', fx: s => { s.aero.clR += .05; s.aero.cd -= .003; } },
   ] },
   { id: 'wing', group: 'body', name: '尾翼', view: 'rear', options: [
     { id: 'oem', name: '無尾翼', note: '' },
     { id: 'lip', name: '鴨尾', note: '貼住尾箱蓋。', fx: s => { s.aero.clR += .05; s.aero.cd += .004; } },
-    { id: 'mid', name: '白色高腳尾翼', note: '', fx: all(kg(3, 0), s => { s.aero.clR += .11; s.aero.cd += .012; }) },
+    { id: 'mid', name: '同色高腳尾翼', note: '', fx: all(kg(3, 0), s => { s.aero.clR += .11; s.aero.cd += .012; }) },
     { id: 'gt', name: '碳纖 GT 尾翼', note: '高速彎貼地好多，直路慢少少。', fx: all(kg(5, 0), s => { s.aero.clR += .30; s.aero.cd += .035; }) },
   ] },
   { id: 'hood', group: 'body', name: '車頭蓋', view: 'front', options: [
-    { id: 'oem', name: '原廠白色', note: '' },
+    { id: 'oem', name: '原廠鋼蓋', note: '' },
     { id: 'carbon', name: '碳纖', note: '輕約 7 kg。', fx: kg(-7, .95) },
     { id: 'vent', name: '碳纖開孔', note: '輕約 6 kg，散熱好啲。', fx: all(kg(-6, .95), s => { s.aero.clF += .015; }) },
   ] },
@@ -179,6 +188,10 @@ export const PARTS = [
     { id: 'hid', name: '4300K 原廠', c: '#fff3dc' },
     { id: 'cool', name: '6000K 白', c: '#e4eeff' },
     { id: 'yellow', name: '3000K 黃', c: '#ffd35a' },
+  ] },
+  { id: 'visor', group: 'body', name: '晴雨擋', view: 'side', options: [
+    { id: 'none', name: '無', note: '' },
+    { id: 'smoke', name: '煙燻晴雨擋', note: '' },
   ] },
   { id: 'tint', group: 'body', name: '後窗貼膜', view: 'side', options: [
     { id: 'none', name: '原廠綠玻璃', note: '' },
@@ -230,17 +243,18 @@ export const TUNE = [
 
 export const PRESETS = [
   { id: 'stock', name: '原廠', parts: {} },
-  { id: 'street', name: '街車', parts: { intake: 'panel', exhaust: 'cat60', susp: 'spring', tyre: 'sport', brake: 'pad', wheel: 'six', wheelColour: 'white', lip: 'white', wing: 'lip', badge: 'red', shifter: 'short' } },
-  { id: 'touge', name: '山路', parts: { intake: 'cai', header: 'h421', exhaust: 'cat60', ecu: 'map', flywheel: 'light', clutch: 'sport', final: 'short', susp: 'coil', arb: 'rear', tyre: 'sport', brake: 'bbk4', caliper: 'red', wheel: 'ten', wheelColour: 'bronze', lip: 'white', skirt: 'white', rearlip: 'white', wing: 'lip', badge: 'red', shifter: 'short', knob: 'white' }, tune: { vtec: 5400, limiter: 8600, drop: 35, stiff: 5, camF: -2, camR: -1.5 } },
+  { id: 'kit', name: '包圍街車', parts: { intake: 'panel', exhaust: 'cat60', susp: 'coil', brace: 'alu', tyre: 'sport', brake: 'pad', caliper: 'red', wheel: 'y5', wheelColour: 'black', lip: 'kit', skirt: 'kit', rearlip: 'kit', visor: 'smoke', badge: 'red' }, tune: { drop: 35, stiff: 5, camF: -1.5, camR: -1.5 } },
+  { id: 'street', name: '街車', parts: { intake: 'panel', exhaust: 'cat60', susp: 'spring', tyre: 'sport', brake: 'pad', wheel: 'six', wheelColour: 'white', lip: 'kit', wing: 'lip', badge: 'red', shifter: 'short' } },
+  { id: 'touge', name: '山路', parts: { intake: 'cai', header: 'h421', exhaust: 'cat60', ecu: 'map', flywheel: 'light', clutch: 'sport', final: 'short', susp: 'coil', arb: 'rear', tyre: 'sport', brake: 'bbk4', caliper: 'red', wheel: 'ten', wheelColour: 'bronze', lip: 'kit', skirt: 'kit', rearlip: 'kit', wing: 'lip', badge: 'red', shifter: 'short', knob: 'white' }, tune: { vtec: 5400, limiter: 8600, drop: 35, stiff: 5, camF: -2, camR: -1.5 } },
   { id: 'track', name: '賽道 NA', parts: { intake: 'cai', header: 'h41', exhaust: 'ti70', cams: 'st3', base: 'na', ecu: 'map', flywheel: 'light', clutch: 'sport', final: 'short', lsd: 'plate', susp: 'coil', arb: 'both', tyre: 'semi', brake: 'bbk6', caliper: 'yellow', wheel: 'twelve', wheelColour: 'gun', lip: 'carbon', skirt: 'carbon', rearlip: 'carbon', wing: 'gt', hood: 'vent', badge: 'red', seat: 'bucket', steer: 'suede', strip: 'race', shifter: 'short', knob: 'white' }, tune: { vtec: 5600, limiter: 9000, drop: 45, stiff: 8, camF: -3.25, camR: -2.25 } },
-  { id: 'k24', name: 'K24 大扭力', parts: { intake: 'cai', header: 'h421', exhaust: 'cat60', cams: 'st2', base: 'k24', ecu: 'map', clutch: 'sport', lsd: 'plate', susp: 'coil', arb: 'rear', tyre: 'sport', brake: 'bbk4', caliper: 'red', wheel: 'six', wheelColour: 'bronze', lip: 'white', wing: 'lip', badge: 'red', shifter: 'short' }, tune: { vtec: 5000, limiter: 8200, drop: 35, stiff: 5, camF: -2, camR: -1.5 } },
+  { id: 'k24', name: 'K24 大扭力', parts: { intake: 'cai', header: 'h421', exhaust: 'cat60', cams: 'st2', base: 'k24', ecu: 'map', clutch: 'sport', lsd: 'plate', susp: 'coil', arb: 'rear', tyre: 'sport', brake: 'bbk4', caliper: 'red', wheel: 'six', wheelColour: 'bronze', lip: 'kit', wing: 'lip', badge: 'red', shifter: 'short' }, tune: { vtec: 5000, limiter: 8200, drop: 35, stiff: 5, camF: -2, camR: -1.5 } },
   { id: 'turbo', name: 'Turbo', parts: { intake: 'cai', header: 'oem', exhaust: 'ti70', boost: 'turbo', ecu: 'map', clutch: 'twin', final: 'long', lsd: 'plate', susp: 'coil', arb: 'both', tyre: 'semi', brake: 'bbk6', caliper: 'red', wheel: 'mesh', wheelColour: 'gun', lip: 'carbon', skirt: 'carbon', rearlip: 'carbon', wing: 'mid', hood: 'vent', badge: 'red', shifter: 'short' }, tune: { vtec: 5500, limiter: 8400, drop: 40, stiff: 7, camF: -2.5, camR: -1.75 } },
 ];
 
 export const stockBuild = () => ({
   parts: Object.fromEntries(PARTS.map(p => [p.id, p.options[0].id])),
   tune: Object.fromEntries(TUNE.map(t => [t.id, t.def])),
-  plate: 'CL 7',
+  plate: 'CL 7', plateStyle: 'square',
 });
 export const presetBuild = (id, plate = 'CL 7') => {
   const p = PRESETS.find(p => p.id === id), b = stockBuild();

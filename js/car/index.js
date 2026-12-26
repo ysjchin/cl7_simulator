@@ -1,0 +1,135 @@
+// Puts the CL7 together, swaps parts, and poses it from the physics.
+// Car space: x right, y up, z rearward, ground under the front axle at the origin.
+import * as THREE from '../../vendor/three/three.module.min.js';
+import { Shop } from './surface.js';
+import { buildBody } from './body.js';
+import { makeMaterials, PAINT } from './materials.js';
+import { makeAtlas } from './atlas.js';
+import { buildDetails, buildPlates } from './details.js';
+import { LIP, SKIRT, REARLIP, WING, TIPS, HOOD } from './aero.js';
+import { buildWheel, buildBrake } from './wheels.js';
+import { buildCabin, buildCluster, buildSteering, buildKnob, buildSeats, buildRear, WHEEL, LEVER, CLUSTER, EYE } from './cabin.js';
+import { buildBay, buildUnder } from './engine.js';
+import { D } from './kit.js';
+import { optionOf } from '../data/parts.js';
+import { CAR } from '../data/car.js';
+
+export { EYE };
+const PIVOT = .32;                                                        // height the body rolls about
+const SEE_THROUGH = ['paint', 'paintHood', 'carbon', 'hoodUnder', 'black', 'liner', 'glassF', 'glassS', 'glassB', 'glassR', 'ceramic', 'sash', 'gloss', 'headliner', 'dash', 'dashTrim', 'door', 'cloth', 'seatSide', 'suede', 'carpet', 'leather', 'lens', 'tailRed', 'tailStop', 'tailAmber', 'tailClear', 'indicator', 'visor', 'grilleBar', 'paintDark', 'titanium', 'lampBlack', 'bayWhite', 'honeycomb', 'darkChrome', 'gap', 'decal', 'plate', 'atlasCard', 'reflector'];
+// lever positions seen from the driver's seat: [across, fore-aft]
+export const GATE = { 0: [0, 0], 1: [-1, -1], 2: [-1, 1], 3: [0, -1], 4: [0, 1], 5: [1, -1], 6: [1, 1], '-1': [1.75, 1] };
+
+export class Car {
+  constructor(build) {
+    this.group = new THREE.Group();                                       // sits on the road, origin under the centre of gravity
+    this.root = new THREE.Group(); this.group.add(this.root);             // shifts the axles so the origin is the cg
+    this.pivot = new THREE.Group(); this.root.add(this.pivot);
+    this.body = new THREE.Group(); this.pivot.add(this.body);
+    this.atlas = makeAtlas(build.plate); const M = this.M = makeMaterials(this.atlas);
+    const shop = new Shop(), hood = new Shop(), low = { front: new Shop(), rear: new Shop(), visor: new Shop() };
+    Object.assign(this, buildBody(shop, hood, low)); buildDetails(shop, this, this.atlas);
+    this.body.add(shop.build(M), buildCabin(M, this.atlas));
+    this.low = {}; for (const k in low) this.body.add(this.low[k] = low[k].build(M));
+    // bonnet on its hinge
+    this.hinge = new THREE.Group(); this.hinge.position.copy(D(262, 0, 930)); this.hoodIn = new THREE.Group(); this.hoodIn.position.copy(this.hinge.position).negate(); this.hinge.add(this.hoodIn); this.body.add(this.hinge);
+    this.hoodIn.add(hood.build(M)); this.paintHood = M.paintHood; this.hoodSkin = this.hoodIn.children[0].children.find(m => m.name === 'paintHood');
+    // cluster, steering wheel and lever move
+    this.cluster = buildCluster(); this.cluster.group.position.copy(D(...CLUSTER.c)); this.cluster.group.rotation.x = -CLUSTER.tilt; this.body.add(this.cluster.group);
+    const tilt = new THREE.Group(); tilt.position.copy(D(...WHEEL.c)); tilt.rotation.x = -WHEEL.tilt; this.rim = new THREE.Group(); tilt.add(this.rim); this.body.add(tilt);
+    this.lever = new THREE.Group(); this.lever.position.copy(D(...LEVER.c)); this.body.add(this.lever); this.gate = [0, 0];
+    this.bayGroup = new THREE.Group(); this.underGroup = new THREE.Group(); this.body.add(this.bayGroup, this.underGroup);
+    this.wheels = [0, 1, 2, 3].map(i => {                                 // FL FR RL RR
+      const side = i & 1 ? 1 : -1, knuckle = new THREE.Group(), flip = new THREE.Group(), spin = new THREE.Group(), still = new THREE.Group();
+      flip.rotation.y = side < 0 ? Math.PI : 0; flip.add(still, spin); knuckle.add(flip); knuckle.rotation.order = 'YZX'; this.root.add(knuckle);
+      return { side, front: i < 2, knuckle, spin, still, a: 0 };
+    });
+    this.slots = {}; this.open = 0; this.openTo = 0; this.xrayOn = false; this.drop = 0; this.lampState = {};
+    this.apply(build);
+  }
+
+  // one swappable group; rebuilt only when `key` changes
+  slot(id, key, parent, make) {
+    const s = this.slots[id]; if (s && s.key === key) return s.obj;
+    if (s) { s.obj.parent?.remove(s.obj); s.obj.traverse(o => o.geometry?.dispose()); }
+    const obj = make(); this.slots[id] = { key, obj }; if (parent) parent.add(obj); return obj;
+  }
+  shopGroup(fn) { const s = new Shop(); fn(s); return s.build(this.M); }
+
+  apply(build, spec) {
+    const P = build.parts, M = this.M, k = (...ids) => ids.map(i => P[i]).join();
+    this.build = build; if (spec) this.spec = spec;
+    const on = (id, table, parent, ...a) => this.slot(id, P[id], parent, () => this.shopGroup(s => table[P[id]](s, ...a)));
+    on('lip', LIP, this.body, this.probe); on('skirt', SKIRT, this.body, this.probe); on('rearlip', REARLIP, this.body, this.probe);
+    this.low.front.visible = P.lip !== 'kit'; this.low.rear.visible = P.rearlip !== 'kit'; this.low.visor.visible = P.visor === 'smoke';
+    on('wing', WING, this.body, this.probe, this.bootAt); this.slot('exhaust', k('exhaust', 'rearlip'), this.body, () => this.shopGroup(s => TIPS[P.exhaust](s, P.rearlip === 'kit')));
+    this.slot('plates', build.plateStyle || 'square', this.body, () => this.shopGroup(s => buildPlates(s, this, this.atlas, build.plateStyle || 'square'))); on('hood', HOOD, this.hoodIn, this.probe, this.hoodAt);
+    const pc = PAINT[P.paint] || PAINT.black; for (const m of [M.paint, M.paintHood]) { m.color.set(pc.color); m.roughness = pc.roughness; m.metalness = pc.metalness; m.clearcoatRoughness = pc.coat; m.sheen = pc.sheen; m.envMapIntensity = pc.env; } M.paintDark.color.set(pc.dark); M.bayWhite.color.set(pc.bay); M.hoodUnder.color.set(pc.bay);
+    this.hoodSkin.material = P.hood === 'oem' ? this.paintHood : M.carbon;
+    this.slot('seat', P.seat, this.body, () => buildSeats(M, this.atlas, P.seat)); this.slot('rear', P.strip, this.body, () => buildRear(M, this.atlas, P.strip));
+    this.slot('steer', P.steer, this.rim, () => buildSteering(M, this.atlas, P.steer)); this.slot('knob', P.knob, this.lever, () => buildKnob(M, this.atlas, P.knob));
+    this.slot('bay', k('intake', 'header', 'base', 'boost'), this.bayGroup, () => buildBay(M, this.atlas, build)); this.slot('under', k('exhaust', 'clutch', 'lsd', 'susp', 'arb'), this.underGroup, () => buildUnder(M, build));
+    const wk = k('wheel', 'tyre'), bk = k('brake');
+    this.wheels.forEach((w, i) => {
+      this.slot('w' + i, wk, w.spin, () => i ? this.slots.w0.obj.clone() : buildWheel(M, build));
+      if (this.slots['b' + i]?.key !== bk) { const b = buildBrake(M, build, w.front); this.slot('b' + i, bk, w.still, () => b.still); this.slot('d' + i, bk, w.spin, () => b.turn); }
+    });
+    // colours and glass
+    const c = id => optionOf(build, id).c;
+    M.wheel.color.set(c('wheelColour')); const painted = P.wheelColour === 'white' || P.wheelColour === 'black'; M.wheel.metalness = painted ? .1 : .55; M.wheel.roughness = P.wheelColour === 'black' ? .6 : .3;
+    M.caliper.color.set(c('caliper')); M.badgeBack.color.set(P.badge === 'red' ? '#c8101e' : '#0c0d0e');
+    this.lampColour = new THREE.Color(c('lamp')); for (const m of [M.projector, M.highBulb, M.posBulb, M.fogLens]) m.emissive.copy(this.lampColour);
+    const dark = { none: [.34, .42, '#a9c0b6', '#8fa89d'], mid: [.34, .74, '#a9c0b6', '#2b302e'], dark: [.34, .93, '#a9c0b6', '#0c0e0e'] }[P.tint];
+    M.glassS.opacity = dark[0]; M.glassB.opacity = M.glassR.opacity = dark[1]; M.glassB.color.set(dark[3]); M.glassR.color.set(dark[3]);
+    if (this.plate !== build.plate) { this.plate = build.plate; this.atlas.setPlate(build.plate); }
+    // stance
+    const s = this.spec; if (s) {
+      const R = s.tyre.R / .988; this.R = R; this.root.position.z = -s.a; this.drop = s.susp.drop; this.rideY = R - .3126 - this.drop;
+      for (const w of this.wheels) {
+        const cam = (w.front ? s.susp.camF : s.susp.camR) * Math.PI / 180, out = CAR.trackF / 2 + (s.rimWidth - 7) * .008;
+        w.knuckle.position.set(w.side * (out + Math.sin(cam) * .0), R, w.front ? 0 : CAR.wheelbase); w.camber = -w.side * cam;
+      }
+    }
+    this.pose(null, 0);
+    return this;
+  }
+
+  // v is a Vehicle (or null for a parked car), look = {steer, gear, headlamps...}
+  pose(v, dt, look = {}) {
+    const steer = v ? v.ctl.steer : look.steer || 0, lock = CAR.steerLock * Math.PI / 180;
+    this.pivot.position.set(0, PIVOT + (this.rideY || 0) + (v ? 0 : 0), CAR.wheelbase * .39);
+    this.body.position.set(0, -PIVOT, -CAR.wheelbase * .39);
+    this.pivot.rotation.set(v ? v.th : 0, 0, v ? -v.phi : 0);
+    for (let i = 0; i < 4; i++) {
+      const w = this.wheels[i]; if (v) w.a += v.w[i] * dt;
+      w.knuckle.rotation.y = w.front ? -steer * lock : 0; w.knuckle.rotation.z = w.camber || 0; w.spin.rotation.x = -w.a * w.side;
+    }
+    this.rim.rotation.z = -steer * lock * CAR.steerRatio;
+    const want = look.lever || GATE[v ? v.gear : 0], kk = dt ? Math.min(1, dt * 16) : 1;
+    this.gate[0] += (want[0] - this.gate[0]) * kk; this.gate[1] += (want[1] - this.gate[1]) * kk;
+    this.lever.rotation.set(this.gate[1] * .21, 0, -this.gate[0] * .15);
+    this.cluster.set(v ? v.rpm : 0, v ? v.kmh : 0, v ? v.vtec : 0);
+    // bonnet
+    if (this.open !== this.openTo) { const d = this.openTo - this.open; this.open = Math.abs(d) < .004 || !dt ? this.openTo : this.open + d * Math.min(1, dt * 5); }
+    this.hinge.rotation.x = this.open * .92; this.bayGroup.visible = this.open > .01 || this.xrayOn; this.underGroup.visible = this.bayGroup.visible;
+  }
+
+  lights({ head = 0, brake = 0, reverse = 0, fog = 0, turn = 0 }) {
+    const key = [head, brake > .02, reverse, fog, turn].join(); if (key === this.lightKey) return; this.lightKey = key;
+    const M = this.M; M.projector.emissiveIntensity = head ? 5 : 0; M.highBulb.emissiveIntensity = head > 1 ? 6 : 0; M.posBulb.emissiveIntensity = head ? 2.5 : 0; M.fogLens.emissiveIntensity = fog ? 1.5 : 0;
+    M.tailRed.emissiveIntensity = head ? .25 : 0; M.tailStop.emissiveIntensity = brake > .02 ? 3.2 : head ? .7 : 0; M.stopHigh.emissiveIntensity = brake > .02 ? 4 : 0; M.indicator.emissiveIntensity = M.tailAmber.emissiveIntensity = turn ? 1.8 : 0;
+    M.tailClear.emissiveIntensity = reverse ? 1.6 : 0;
+  }
+
+  xray(on) {
+    if (on === this.xrayOn) return; this.xrayOn = on;
+    for (const n of SEE_THROUGH) { const m = this.M[n]; if (!m) continue;
+      if (on) { m.userData.was = { transparent: m.transparent, opacity: m.opacity, depthWrite: m.depthWrite, alphaTest: m.alphaTest }; m.transparent = true; m.opacity = ['paint', 'paintHood', 'carbon'].includes(n) ? .13 : .045; m.depthWrite = false; m.alphaTest = 0; }
+      else if (m.userData.was) Object.assign(m, m.userData.was);
+      m.needsUpdate = true; }
+    this.pose(null, 0);
+  }
+  // hide what a camera inside the car should not see, or does not need
+  inside(on) { this.M.headliner.side = THREE.DoubleSide; this.cockpit = on; }
+  dispose() { this.group.traverse(o => o.geometry?.dispose()); for (const m of Object.values(this.M)) m.dispose(); }
+}
