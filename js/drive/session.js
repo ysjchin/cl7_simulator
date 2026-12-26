@@ -50,6 +50,9 @@ export class Session {
     if (d < 0 && g > 0) this.say('deny', { why: 'speed' }); else if (g < 0) this.say('deny', { why: 'moving' }); return 'deny';
   }
 
+  // one lane over, or half a car's width where there is only one lane
+  shiftLane(d) { const L = this.world.lanes; if (L) { const i = L.indexOf(this.laneAt(this.laneD)); this.laneD = L[clamp(i + d * this.dir, 0, L.length - 1)]; } }
+
   // steering that keeps to a line `d` metres off centre
   follow(d) {
     const c = this.car, s = c.s, v = Math.max(1, Math.abs(c.u)), ld = clamp(4.5 + v * .55, 6, 46), q = this.dir, p = this.world.road.at(this.at.s + q * ld, d * q, this.p), dx = p.x - c.x, dz = p.z - c.z, sy = Math.sin(c.yaw), cy = Math.cos(c.yaw);
@@ -68,7 +71,7 @@ export class Session {
   }
 
   update(dt) {
-    const c = this.car, i = this.input, n = Math.max(1, Math.round(dt / DT)), h = dt / n; this.t += dt; this.steering(dt);
+    if (!(dt > 0)) return; const c = this.car, i = this.input, n = Math.max(1, Math.round(dt / DT)), h = dt / n; this.t += dt; this.steering(dt);
     c.ctl.brake = i.brake; c.ctl.hand = i.hand; const stalls = c.stalls, u0 = c.u, x0 = c.odo;
     if (this.mode === 'manual') { c.ctl.clutch = i.clutch; c.ctl.throttle = i.throttle; for (let k = 0; k < n; k++) c.step(h); }
     else {

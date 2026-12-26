@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-HK">
+<head>
+<meta charset="utf-8">
+<title>CL7 工房</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Honda Accord Euro R（CL7）模擬器：改裝、上馬力機、練極子、行山路。iPhone 直接開。">
+<meta name="theme-color" content="#15181a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="CL7 工房">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" href="icons/icon-192.png" type="image/png">
+<link rel="stylesheet" href="css/app.css">
+<link rel="modulepreload" href="js/app.js">
+<link rel="modulepreload" href="vendor/three/three.module.min.js">
+</head>
+<body data-screen="garage">
+<canvas id="view" aria-label="3D 畫面"></canvas>
+<p id="boot" role="status">推緊架車入工房…</p>
+<noscript>要開 JavaScript 先玩到。</noscript>
+<script type="module" src="js/app.js"></script>
+<script>if('serviceWorker' in navigator&&location.protocol==='https:')addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})})</script>
+</body>
+</html>

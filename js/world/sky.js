@@ -9,7 +9,7 @@ export const SKIES = {
     sun: [-.46, .62, -.36], sunColour: '#fff1d8', sunPower: 2.7, disc: 16, glow: .55,
     zenith: '#3f78b8', mid: '#86b4dc', horizon: '#d9e6ee', ground: '#5d6a55', cloud: .52, cloudLight: '#ffffff', cloudShade: '#a9b8c8',
     hills: ['#8fa9b4', '#7c9a98', '#688a78'], hillTop: [.050, .066, .060], sea: '#8fb0bf', lights: 0,
-    fog: '#c9d9e0', fogNear: 60, fogFar: 950, hemi: ['#cfe2f5', '#6c7355', 1.55], env: .92, exposure: 1.0,
+    fog: '#c9d9e0', fogNear: 40, fogFar: 820, hemi: ['#cfe2f5', '#83826f', 1.6], env: .92, exposure: 1.0,
   },
   // the practice street: high thin cloud, soft light
   street: {

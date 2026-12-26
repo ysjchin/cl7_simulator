@@ -29,7 +29,7 @@ export function buildTouge() {
     const f = fbm(x * 2.3 + 40, z * 2.3), wood = smooth(9, 30, q.a); c.set('#e6e3b8').lerp(c2.set('#a9b884'), Math.max(0, wood * .85 + (f - .5) * .9)); if (q.y < 3) c.lerp(c2.set('#e8d9b4'), smooth(3, -1, q.y)); col.push(c.r, c.g, c.b); }
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const a = j * (nx + 1) + i, b = a + 1, d = a + nx + 1, e = d + 1; idx.push(a, d, b, b, d, e); }
   const tg = new THREE.BufferGeometry(); tg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); tg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); tg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); tg.setIndex(idx); tg.computeVertexNormals();
-  const grassT = texture(grass()), grassM = lam({ map: grassT, vertexColors: true }); const land = new THREE.Mesh(tg, grassM); land.receiveShadow = true; group.add(land);
+  const grassT = texture(grass()), grassM = lam({ map: grassT, vertexColors: true }); grassM.color.setScalar(1.28); const land = new THREE.Mesh(tg, grassM); land.receiveShadow = true; group.add(land);
   const ground = (x, z) => { const fx = (x - X0) / (X1 - X0) * nx, fz = (z - Z0) / (Z1 - Z0) * nz, i = Math.max(0, Math.min(nx - 1, fx | 0)), j = Math.max(0, Math.min(nz - 1, fz | 0)), u = fx - i, v = fz - j, k = j * (nx + 1) + i; return u + v < 1 ? H[k] + (H[k + 1] - H[k]) * u + (H[k + nx + 1] - H[k]) * v : H[k + nx + 2] + (H[k + nx + 1] - H[k + nx + 2]) * (1 - u) + (H[k + 1] - H[k + nx + 2]) * (1 - v); };
   const sea = new THREE.Mesh(new THREE.PlaneGeometry(5000, 5000).rotateX(-Math.PI / 2), basic({ color: '#7ea6b8' })); sea.position.set(300, -1, 0); group.add(sea);
 

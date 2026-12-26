@@ -1,0 +1,93 @@
+// CL7 工房: workshop on one side, road on the other. This file only connects the pieces.
+import { Stage, CAMS } from './stage.js';
+import { Sound } from './audio/sound.js';
+import { Session } from './drive/session.js';
+import { Controls, tilt } from './drive/controls.js';
+import { Coach, DRILLS } from './drive/coach.js';
+import { Hud } from './ui/hud.js';
+import { Garage } from './ui/garage.js';
+import { sitesPane, platePane, dynoPane, settingsPane, pausePane, gotPane, note } from './ui/panes.js';
+import { h, time } from './ui/dom.js';
+import { Vehicle } from './sim/vehicle.js';
+import { measure, onPaper } from './sim/bench.js';
+import { stockBuild } from './data/parts.js';
+import { load, save, flush, toCode, fromCode } from './save.js';
+
+// ---- measuring a build off the main thread, or on it where workers are not allowed ------------------
+class Bench {
+  constructor() { this.id = 0; this.cb = new Map(); try { this.w = new Worker(new URL('./sim/worker.js', import.meta.url), { type: 'module' }); this.w.onmessage = e => { const f = this.cb.get(e.data.id); this.cb.delete(e.data.id); f?.(e.data.out); }; this.w.onerror = () => { this.w = null; for (const [id, f] of this.cb) { this.cb.delete(id); f.again(); } }; } catch { this.w = null; } }
+  run(build, f) { const b = JSON.parse(JSON.stringify(build)), id = ++this.id, slow = () => setTimeout(() => f(measure(b)), 30); if (!this.w) return slow(); const g = o => f(o); g.again = slow; this.cb.set(id, g); this.w.postMessage({ id, build: b }); }
+}
+
+class Drive {
+  constructor(app) {
+    const st = app.st, S = st.set; this.app = app; this.world = app.stage.drive(S.site, { slope: S.site === 'lane' ? S.slope : 0, traffic: S.traffic }); app.stage.view = CAMS.includes(S.view) ? S.view : 'cabin';
+    this.s = new Session({ spec: app.stage.spec, world: this.world, site: S.site, mode: S.mode, steer: this.steer(S) }); this.best = st.best[st.sheet] ||= {}; this.coach = new Coach(this.s, st.done, id => { app.save(); this.hud.pop('✓'); note(`練習完成：${DRILLS.find(d => d.id === id).name}`); });
+    this.hud = new Hud(this.s, this.coach, S, this.best, { menu: () => app.pause(), camera: () => this.camera(), sound: () => { S.sound = !S.sound; app.applySettings(); app.save(); } });
+    this.ctl = new Controls(this.s, S, { gear: (why, g) => { if (!why && S.mode !== 'auto') app.sound.event('clunk'); void g; }, menu: () => app.pause(), camera: () => this.camera(), start: why => { if (why === 'clutch') this.coach.say('warn', '踩低極子先', '入咗波，要踩盡極子先著到車。', 2.4); }, big: t => this.hud.pop(t), lane: d => this.s.shiftLane(d) });
+    this.root = h('main', { class: 'drive', 'data-mode': S.mode, 'data-site': S.site }, this.hud.over, this.hud.board, this.ctl.root); this.swipe(this.hud.over); this.fit(); this.slowT = 0;
+  }
+  steer(S) { return S.steerBy === 'auto' ? 'auto' : 'assist'; }
+  slope(v) { this.world.setSlope?.(v); this.s.reset({ here: false, running: this.s.car.on }); this.coach.L = null; }
+  restart() { this.s.reset({ here: false, running: this.s.mode !== 'manual' }); this.coach.L = this.coach.J = this.coach.msg = null; this.coach.trace.length = 0; }
+  camera() { const g = this.app.stage, S = this.app.st.set; g.view = CAMS[(CAMS.indexOf(g.view) + 1) % CAMS.length]; if (g.view !== 'orbit') S.view = g.view; g.eye.yaw = null; this.app.save(); note({ cabin: '車廂', hood: '車頭', chase: '車尾', orbit: '環繞，拖畫面轉角度' }[g.view]); }
+  // sideways on the picture changes lane, or turns the outside camera
+  swipe(el) { let p = null; const g = this.app.stage; el.addEventListener('pointerdown', e => { if (e.target !== el) return; p = [e.clientX, e.clientY, false]; el.setPointerCapture(e.pointerId); }); el.addEventListener('pointermove', e => { if (!p) return; const dx = e.clientX - p[0], dy = e.clientY - p[1]; if (g.view === 'orbit') { const o = g.free ||= { yaw: .6, pitch: .16, dist: 6.2 }; o.yaw -= dx * .008; o.pitch = Math.max(.02, Math.min(1.2, o.pitch + dy * .005)); p[0] = e.clientX; p[1] = e.clientY; } else if (!p[2] && Math.abs(dx) > 46) { p[2] = true; this.s.shiftLane(Math.sign(dx)); } }); for (const n of ['pointerup', 'pointercancel']) el.addEventListener(n, () => { p = null; }); }
+  fit() { this.hud.showTrace = this.app.st.set.trace && this.s.mode === 'manual'; this.root.classList.toggle('notrace', !this.hud.showTrace); }
+  settings() { const S = this.app.st.set; this.s.steer = this.steer(S); this.ctl.root.dataset.lever = S.lever; this.ctl.root.dataset.shift = S.shift; this.ctl.hint(); this.hud.sound(S.sound); this.fit(); }
+  record(k, v, better = (a, b) => a < b) { const o = this.best[k]; if (o === undefined || better(v, o)) { this.best[k] = v; this.app.save(); return true; } return false; }
+  frame(dt) {
+    const { s, coach, app } = this, snd = app.sound; this.ctl.read(dt); s.update(dt);
+    for (const e of s.events.splice(0)) {
+      coach.event(e); if (e.type === 'grind') snd.event('grind'); else if (e.type === 'hit') { snd.event('hit'); } else if (e.type === 'gear' && s.mode === 'auto') snd.event('click');
+      else if (e.type === 't100' && s.site !== 'lane') { const n = this.record('t100', e.t); if (s.site !== 'highway') continue; coach.say('good', `0–100：${e.t.toFixed(2)} 秒`, n ? '新紀錄。' : `最快 ${this.best.t100.toFixed(2)} 秒。`, 3); } else if (e.type === 't400' && s.site === 'highway') { const n = this.record('t400', e.t); coach.say('good', `0–400：${e.t.toFixed(2)} 秒`, `尾速 ${e.v.toFixed(0)} km/h。${n ? '新紀錄。' : `最快 ${this.best.t400.toFixed(2)} 秒。`}`, 5); }
+      else if (e.type === 'b100') { this.hud.b100 = e.d; const n = s.site === 'highway' && this.record('b100', e.d); coach.say('good', `100–0：${e.d.toFixed(1)} 米`, `用咗 ${e.t.toFixed(1)} 秒。${n ? '新紀錄。' : ''}`, 4); } else if (e.type === 'lap') { this.hud.lastLap = e.t; const old = this.best.lap, clean = !e.hits, n = clean && this.record('lap', e.t); if (n) this.best.splits = e.splits; coach.say('good', `圈速 ${time(e.t)}`, !clean ? `撞過 ${e.hits} 次欄，唔計紀錄。` : n ? (old ? `快咗 ${(old - e.t).toFixed(2)} 秒，新紀錄。` : '第一個紀錄。') : `差 ${(e.t - old).toFixed(2)} 秒。`, 6); }
+      else if (e.type === 'split' && this.best.splits?.[e.n - 1]) { const d = e.t - this.best.splits[e.n - 1]; coach.say(d <= 0 ? 'good' : 'warn', `分段 ${e.n}`, `${d <= 0 ? '快' : '慢'} ${Math.abs(d).toFixed(2)} 秒。`, 3); }
+    }
+    coach.update(dt); this.hud.update(dt); const g = app.stage, o = g.free; snd.frame(s.car, g.view, { scrape: s.scrape, ang: g.view === 'orbit' && o ? o.yaw : Math.PI }); g.frame(dt, s);
+  }
+  end() { this.ctl.destroy(); this.root.remove(); this.app.sound.hush(); }
+}
+
+class App {
+  constructor() {
+    this.st = load(); this.canvas = document.getElementById('view'); this.stage = new Stage(this.canvas); this.sound = new Sound(); this.bench = new Bench(); this.screen = 'garage'; this.paused = false; this.until = 0; this.idle = null; this.stockFig = onPaper(stockBuild()); this.fig = {};
+    this.garage = new Garage(this); document.body.append(this.garage.root); this.applySettings(); this.stage.setBuild(this.st.builds[this.st.sheet]); this.stage.garage(); this.garage.draw(); this.measure(); this.bench.run(stockBuild(), f => { this.stockFig = f; this.garage.figures(this.fig, f); });
+    this.resize(); addEventListener('resize', () => this.resize()); globalThis.visualViewport?.addEventListener('resize', () => this.resize()); addEventListener('orientationchange', () => { tilt.seen = false; setTimeout(() => this.resize(), 120); });
+    const un = () => this.sound.unlock(); for (const n of ['touchend', 'pointerup', 'click', 'keydown']) addEventListener(n, un, { capture: true, passive: true });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) { flush(this.st); this.sound.ctx?.suspend().catch(() => {}); if (this.screen === 'drive' && !this.paused) this.pause(); } else { this.sound.unlock(); this.awake(); this.wake(); } }); addEventListener('pagehide', () => flush(this.st)); for (const n of ['gesturestart', 'dblclick']) document.addEventListener(n, e => e.preventDefault());
+    this.canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); this.lost = true; note('畫面暫停咗，返嚟緊。'); }); this.canvas.addEventListener('webglcontextrestored', () => { this.lost = false; this.wake(); });
+    this.last = performance.now(); requestAnimationFrame(t => this.loop(t)); const m = /^#b=(.+)$/.exec(location.hash), b = m && fromCode(m[1]); if (b) { history.replaceState(null, '', location.pathname + location.search); gotPane(this, b); }
+  }
+  // ---- job sheet
+  change(b) { this.st.builds[this.st.sheet] = b; this.stage.setBuild(b); if (this.idle) this.idle.setSpec(this.stage.spec); this.garage.plate(b.plate); this.measure(); this.save(); this.wake(900); }
+  pick(id) { this.st.sheet = id; this.change(this.st.builds[id]); this.garage.view('home'); this.garage.draw(); }
+  measure() { const b = this.st.builds[this.st.sheet], k = JSON.stringify([b.parts, b.tune]); if (k === this.mk) return; this.mk = k; this.fig = onPaper(b); this.garage.figures(this.fig, this.stockFig); clearTimeout(this.mt); this.mt = setTimeout(() => this.bench.run(b, f => { if (this.mk === k) { this.fig = f; this.garage.figures(f, this.stockFig); } }), 160); }
+  home() { this.garage.view('home'); this.garage.draw(); }
+  pane(n) { this.sound.unlock(); return { sites: sitesPane, plate: platePane, dyno: dynoPane, settings: settingsPane }[n](this); }
+  async share() { const b = this.st.builds[this.st.sheet], url = `${location.origin}${location.pathname}#b=${toCode(b)}`; try { if (navigator.share) await navigator.share({ title: `CL7 工房：${b.plate}`, url }); else { await navigator.clipboard.writeText(url); note('連結抄低咗，貼俾朋友就開到你呢套改裝。'); } } catch (e) { if (e.name !== 'AbortError') note('分享唔到，抄低網址列都得。'); } }
+  // engine running in the workshop
+  ignition() { this.sound.unlock(); const on = !this.idle; if (on) { this.idle = new Vehicle(this.stage.spec); this.idle.ctl.hand = 1; this.idle.start(); this.go = 0; } else { this.idle.stop(); const v = this.idle; this.idle = null; this.dying = v; } this.garage.keyB.setAttribute('aria-pressed', String(on)); this.garage.keyB.textContent = on ? '熄匙' : '著車'; this.garage.revB.hidden = !on; this.wake(); }
+  rev(v) { this.go = v; this.wake(); }
+  // ---- road
+  drive() { document.activeElement?.blur?.(); if (this.idle) this.ignition(); this.dying = null; this.sound.hush(); this.screen = 'drive'; this.paused = false; this.garage.root.remove(); document.body.dataset.screen = 'drive'; this.d = new Drive(this); document.body.append(this.d.root); this.resize(); this.sound.unlock(); this.awake(); this.last = performance.now(); if (this.st.set.steerBy === 'tilt' && !tilt.on) tilt.ask().then(ok => { if (!ok) { this.st.set.steerBy = 'auto'; this.d?.settings(); note('陀螺儀未允許，改咗用自動跟線。'); } }); }
+  pause() { if (this.paused || this.screen !== 'drive') return; this.paused = true; this.d.ctl.paused = true; this.sound.hush(); this.slip = pausePane(this, this.d); }
+  resume() { this.paused = false; if (this.d) this.d.ctl.paused = false; this.last = performance.now(); }
+  toGarage() { this.d?.end(); this.d = null; tilt.stop(); this.lock?.release?.().catch(() => {}); this.lock = null; this.screen = 'garage'; this.paused = false; document.body.dataset.screen = 'garage'; document.body.append(this.garage.root); this.stage.garage(); this.home(); this.resize(); }
+  async awake() { if (this.screen !== 'drive') return; try { this.lock = await navigator.wakeLock?.request('screen'); } catch { /* not allowed right now */ } }
+  applySettings() { const S = this.st.set; this.sound.vol = S.vol; if (this.sound.on !== S.sound) this.sound.setOn(S.sound); if (this.stage.quality !== S.quality) { this.stage.setQuality(S.quality); this.wake(); } this.d?.settings(); }
+  save() { save(this.st); }
+
+  wake(ms = 700) { this.until = Math.max(this.until, performance.now() + ms); }
+  resize() {
+    const el = this.screen === 'drive' ? this.d?.hud.over : this.garage.stand; if (!el) return; const r = el.getBoundingClientRect(), w = Math.max(80, Math.round(r.width)), q = Math.max(80, Math.round(r.height)); Object.assign(this.canvas.style, { left: `${Math.round(r.left)}px`, top: `${Math.round(r.top)}px`, width: `${w}px`, height: `${q}px` }); this.stage.size(w, q); this.wake();
+  }
+  loop(t) {
+    requestAnimationFrame(t => this.loop(t)); const ms = t - this.last; if (ms <= 0) return; const dt = Math.min(.05, ms / 1000); this.last = t; if (this.lost || document.hidden) return;
+    if (this.screen === 'drive') { if (this.paused || !this.d) return; this.d.frame(dt); this.stage.tune(ms); return; }
+    const v = this.idle || this.dying; if (v) { v.ctl.throttle += ((this.go ? .85 : 0) - v.ctl.throttle) * Math.min(1, dt * 14); for (let i = 0, n = Math.max(1, Math.round(dt * 1000)); i < n; i++) v.step(dt / n); v.events.length = 0; this.sound.frame(v, this.stage.at === 'cabin' ? 'cabin' : 'orbit', { ang: Math.PI - Math.abs(this.stage.orbit.yaw) }); this.wake(200); if (!this.idle && v.we < 1) { this.dying = null; this.sound.hush(); } }
+    if (t < this.until || this.stage.goal || this.stage.car.open !== this.stage.car.openTo) this.stage.frame(dt, null, v);
+  }
+}
+const boot = () => { try { globalThis.app = new App(); document.body.classList.add('ready'); } catch (e) { console.error(e); document.getElementById('boot').textContent = '開唔到 3D 畫面。請更新 iOS（15 或以上），或者換第二個瀏覽器再試。'; } };
+Promise.race([Promise.all(['500', '600', '700'].map(w => document.fonts?.load(`${w} 40px "Barlow Condensed"`))), new Promise(r => setTimeout(r, 2500))]).then(boot, boot);

@@ -33,7 +33,7 @@ export class Car {
     this.low = {}; for (const k in low) this.body.add(this.low[k] = low[k].build(M));
     // bonnet on its hinge
     this.hinge = new THREE.Group(); this.hinge.position.copy(D(262, 0, 930)); this.hoodIn = new THREE.Group(); this.hoodIn.position.copy(this.hinge.position).negate(); this.hinge.add(this.hoodIn); this.body.add(this.hinge);
-    this.hoodIn.add(hood.build(M)); this.paintHood = M.paintHood; this.hoodSkin = this.hoodIn.children[0].children.find(m => m.name === 'paintHood');
+    this.hoodIn.add(hood.build(M)); this.paintHood = M.paintHood; this.hoodSkin = this.hoodIn.children[0].children.find(m => m.name === 'paintHood'); this.hoodLining = this.hoodIn.children[0].children.filter(m => m.name === 'hoodUnder');
     // cluster, steering wheel and lever move
     this.cluster = buildCluster(); this.cluster.group.position.copy(D(...CLUSTER.c)); this.cluster.group.rotation.x = -CLUSTER.tilt; this.body.add(this.cluster.group);
     const tilt = new THREE.Group(); tilt.position.copy(D(...WHEEL.c)); tilt.rotation.x = -WHEEL.tilt; this.rim = new THREE.Group(); tilt.add(this.rim); this.body.add(tilt);
@@ -111,7 +111,7 @@ export class Car {
     this.cluster.set(v ? v.rpm : 0, v ? v.kmh : 0, v ? v.vtec : 0);
     // bonnet
     if (this.open !== this.openTo) { const d = this.openTo - this.open; this.open = Math.abs(d) < .004 || !dt ? this.openTo : this.open + d * Math.min(1, dt * 5); }
-    this.hinge.rotation.x = this.open * .92; this.bayGroup.visible = this.open > .01 || this.xrayOn; this.underGroup.visible = this.bayGroup.visible;
+    this.hinge.rotation.x = this.open * .92; this.bayGroup.visible = this.open > .01 || this.xrayOn; this.underGroup.visible = this.bayGroup.visible; for (const m of this.hoodLining) m.visible = this.open > .01;
   }
 
   lights({ head = 0, brake = 0, reverse = 0, fog = 0, turn = 0 }) {

@@ -72,23 +72,23 @@ export const PARTS = [
     { id: 'oem', name: '原廠 ECU', note: 'VTEC 6,000、斷油 8,400、限速 180 km/h。' },
     { id: 'map', name: '可程式 ECU', note: '解開 180 限速，可自訂 VTEC 及斷油轉數。', fx: all(gain([[1500, 1, 1], [5000, 1.6, 1.6], [8000, 1.6, 1.7]]), s => { s.speedLimit = Infinity; s.engine.tunable = true; }) },
   ] },
-  { id: 'flywheel', group: 'engine', name: '飛輪', view: 'bay', options: [
+  { id: 'flywheel', group: 'engine', name: '飛輪', view: 'under', options: [
     { id: 'oem', name: '原廠飛輪', note: '易起步，轉數落得慢。' },
     { id: 'light', name: '4.5 kg 鉻鉬輕量飛輪', note: '補油升轉快好多，但起步易死火。', fx: all(kg(-4, 1), s => { s.engine.inertia -= .045; }) },
   ] },
 
   // ───────── drivetrain
-  { id: 'clutch', group: 'drive', name: '極子', view: 'bay', options: [
+  { id: 'clutch', group: 'drive', name: '極子', view: 'under', options: [
     { id: 'oem', name: '原廠極子', note: '咬合位闊，容易控制。' },
     { id: 'sport', name: '強化單片', note: '頂到 520 N·m，咬合位窄啲。', fx: s => { s.clutch.cap = 520; s.clutch.pow = 2.4; s.clutch.free = .60; s.clutch.full = .26; s.clutch.heatCap = 900; } },
     { id: 'twin', name: '雙片金屬', note: '頂到 850 N·m，咬合位得一線，好考腳法。', fx: all(kg(2, 1), s => { s.clutch.cap = 850; s.clutch.pow = 1.7; s.clutch.free = .56; s.clutch.full = .36; s.clutch.heatCap = 1500; s.clutch.hot = 420; }) },
   ] },
-  { id: 'final', group: 'drive', name: '尾牙', view: 'bay', options: [
+  { id: 'final', group: 'drive', name: '尾牙', view: 'under', options: [
     { id: 'oem', name: '4.764 原廠', note: '100 km/h 六波約 2,950 rpm。' },
     { id: 'short', name: '5.062 加速比', note: '每波都短啲，加速猛啲。', fx: s => { s.final = 5.062; } },
     { id: 'long', name: '4.389 長尾牙', note: '高速轉數低，配增壓啱用。', fx: s => { s.final = 4.389; } },
   ] },
-  { id: 'lsd', group: 'drive', name: 'LSD', view: 'bay', options: [
+  { id: 'lsd', group: 'drive', name: 'LSD', view: 'under', options: [
     { id: 'oem', name: '原廠 Helical', note: '扭力感應，順滑。' },
     { id: 'plate', name: '1.5 way 機械式', note: '出彎拉頭力強，鬆油時車身更穩。', fx: s => { s.lsd = { tbr: 4.2, coast: 2.2, preload: 70 }; } },
   ] },
@@ -98,12 +98,12 @@ export const PARTS = [
   ] },
 
   // ───────── chassis
-  { id: 'susp', group: 'chassis', name: '避震', view: 'side', options: [
+  { id: 'susp', group: 'chassis', name: '避震', view: 'under', options: [
     { id: 'oem', name: '原廠避震', note: '硬度同車高都係原廠值。' },
     { id: 'spring', name: '短彈簧 −30 mm', note: '重心低啲，側傾少啲。', fx: s => { s.susp.drop = .030; s.cgHeight -= .024; s.susp.kF *= 1.3; s.susp.kR *= 1.3; s.susp.camF -= .6; s.susp.camR -= .7; } },
     { id: 'coil', name: '絞牙避震', note: '車高、軟硬、前後 camber 任調。', fx: s => { s.susp.adjustable = true; s.susp.kF *= 1.9; s.susp.kR *= 1.9; s.susp.zeta = .55; } },
   ] },
-  { id: 'arb', group: 'chassis', name: '防傾桿', view: 'side', options: [
+  { id: 'arb', group: 'chassis', name: '防傾桿', view: 'under', options: [
     { id: 'oem', name: '原廠', note: '' },
     { id: 'rear', name: '後防傾桿加粗', note: '減推頭，車尾靈活啲。', fx: s => { s.susp.arbR *= 1.9; } },
     { id: 'both', name: '前後加粗', note: '側傾大減，平衡同原廠差唔多。', fx: s => { s.susp.arbF *= 1.55; s.susp.arbR *= 1.9; } },
@@ -112,12 +112,12 @@ export const PARTS = [
     { id: 'none', name: '無', note: '' },
     { id: 'alu', name: '鋁合金前頂巴', note: '車頭剛性好啲，入彎反應直接啲。', fx: all(kg(3, 1), s => { s.susp.arbF *= 1.04; s.tyre.alphaP *= .985; }) },
   ] },
-  { id: 'tyre', group: 'chassis', name: '車軨', view: 'side', options: [
+  { id: 'tyre', group: 'chassis', name: '車呔', view: 'wheel', options: [
     { id: 'oem', name: '原廠級 215/45R17', note: '' },
-    { id: 'sport', name: '高性能街軨 225/45R17', note: '濕乾都有返咁上下抓地力。', fx: s => { s.tyre.mu *= 1.1; s.tyre.w = 225; s.tyre.alphaP *= .94; } },
+    { id: 'sport', name: '高性能街呔 225/45R17', note: '濕乾都有返咁上下抓地力。', fx: s => { s.tyre.mu *= 1.1; s.tyre.w = 225; s.tyre.alphaP *= .94; } },
     { id: 'semi', name: '半熱熔 225/45R17', note: '乾地極貼，滾動阻力大啲。', fx: s => { s.tyre.mu *= 1.27; s.tyre.w = 225; s.tyre.alphaP *= .86; s.tyre.crr *= 1.15; } },
   ] },
-  { id: 'brake', group: 'chassis', name: '迫力', view: 'side', options: [
+  { id: 'brake', group: 'chassis', name: '迫力', view: 'wheel', options: [
     { id: 'oem', name: '原廠 300 mm', note: '前單活塞浮動鮑魚。落斜狂踩會熱衰退。' },
     { id: 'pad', name: '運動迫力皮＋鋼喉', note: '耐熱到約 600 °C，腳感實淨。', fx: s => { s.brake.fade = 600; s.brake.torque *= 1.08; } },
     { id: 'bbk4', name: '四活塞鮑魚＋300 mm 劃線碟', note: '輕過原廠，制動力同散熱都好啲。', fx: all(kg(-5, 1), s => { s.brake.fade = 640; s.brake.torque *= 1.22; s.brake.heatF *= 1.1; s.brake.cool *= 1.2; }) },
@@ -151,8 +151,8 @@ export const PARTS = [
 
   // ───────── body
   { id: 'paint', group: 'body', name: '車身顏色', view: 'side', swatch: true, options: [
-    { id: 'black', name: '黑', c: '#0b0c0e' },
-    { id: 'white', name: '白', c: '#f3f2ee' },
+    { id: 'black', name: '黑', note: 'Nighthawk Black Pearl，B-92P。', c: '#0b0c0e' },
+    { id: 'white', name: '白', note: 'Premium White Pearl，NH-624P。', c: '#f3f2ee' },
   ] },
   { id: 'lip', group: 'body', name: '頭唇', view: 'front', options: [
     { id: 'oem', name: '原廠泵把', note: '' },
@@ -242,13 +242,13 @@ export const TUNE = [
 ];
 
 export const PRESETS = [
-  { id: 'stock', name: '原廠', parts: {} },
-  { id: 'kit', name: '包圍街車', parts: { intake: 'panel', exhaust: 'cat60', susp: 'coil', brace: 'alu', tyre: 'sport', brake: 'pad', caliper: 'red', wheel: 'y5', wheelColour: 'black', lip: 'kit', skirt: 'kit', rearlip: 'kit', visor: 'smoke', badge: 'red' }, tune: { drop: 35, stiff: 5, camF: -1.5, camR: -1.5 } },
-  { id: 'street', name: '街車', parts: { intake: 'panel', exhaust: 'cat60', susp: 'spring', tyre: 'sport', brake: 'pad', wheel: 'six', wheelColour: 'white', lip: 'kit', wing: 'lip', badge: 'red', shifter: 'short' } },
-  { id: 'touge', name: '山路', parts: { intake: 'cai', header: 'h421', exhaust: 'cat60', ecu: 'map', flywheel: 'light', clutch: 'sport', final: 'short', susp: 'coil', arb: 'rear', tyre: 'sport', brake: 'bbk4', caliper: 'red', wheel: 'ten', wheelColour: 'bronze', lip: 'kit', skirt: 'kit', rearlip: 'kit', wing: 'lip', badge: 'red', shifter: 'short', knob: 'white' }, tune: { vtec: 5400, limiter: 8600, drop: 35, stiff: 5, camF: -2, camR: -1.5 } },
-  { id: 'track', name: '賽道 NA', parts: { intake: 'cai', header: 'h41', exhaust: 'ti70', cams: 'st3', base: 'na', ecu: 'map', flywheel: 'light', clutch: 'sport', final: 'short', lsd: 'plate', susp: 'coil', arb: 'both', tyre: 'semi', brake: 'bbk6', caliper: 'yellow', wheel: 'twelve', wheelColour: 'gun', lip: 'carbon', skirt: 'carbon', rearlip: 'carbon', wing: 'gt', hood: 'vent', badge: 'red', seat: 'bucket', steer: 'suede', strip: 'race', shifter: 'short', knob: 'white' }, tune: { vtec: 5600, limiter: 9000, drop: 45, stiff: 8, camF: -3.25, camR: -2.25 } },
-  { id: 'k24', name: 'K24 大扭力', parts: { intake: 'cai', header: 'h421', exhaust: 'cat60', cams: 'st2', base: 'k24', ecu: 'map', clutch: 'sport', lsd: 'plate', susp: 'coil', arb: 'rear', tyre: 'sport', brake: 'bbk4', caliper: 'red', wheel: 'six', wheelColour: 'bronze', lip: 'kit', wing: 'lip', badge: 'red', shifter: 'short' }, tune: { vtec: 5000, limiter: 8200, drop: 35, stiff: 5, camF: -2, camR: -1.5 } },
-  { id: 'turbo', name: 'Turbo', parts: { intake: 'cai', header: 'oem', exhaust: 'ti70', boost: 'turbo', ecu: 'map', clutch: 'twin', final: 'long', lsd: 'plate', susp: 'coil', arb: 'both', tyre: 'semi', brake: 'bbk6', caliper: 'red', wheel: 'mesh', wheelColour: 'gun', lip: 'carbon', skirt: 'carbon', rearlip: 'carbon', wing: 'mid', hood: 'vent', badge: 'red', shifter: 'short' }, tune: { vtec: 5500, limiter: 8400, drop: 40, stiff: 7, camF: -2.5, camR: -1.75 } },
+  { id: 'stock', name: '原廠', note: '出廠嘅樣，留嚟做對比。', parts: {} },
+  { id: 'kit', name: '包圍街車', note: '落地包圍、絞牙、18 吋 Y 幅轆。', parts: { intake: 'panel', exhaust: 'cat60', susp: 'coil', brace: 'alu', tyre: 'sport', brake: 'pad', caliper: 'red', wheel: 'y5', wheelColour: 'black', lip: 'kit', skirt: 'kit', rearlip: 'kit', visor: 'smoke', badge: 'red' }, tune: { drop: 35, stiff: 5, camF: -1.5, camR: -1.5 } },
+  { id: 'street', name: '街車', note: '短彈簧、六幅轆、60 mm 雙出。', parts: { intake: 'panel', exhaust: 'cat60', susp: 'spring', tyre: 'sport', brake: 'pad', wheel: 'six', wheelColour: 'white', lip: 'kit', wing: 'lip', badge: 'red', shifter: 'short' } },
+  { id: 'touge', name: '山路', note: 'VTEC 早開、加速尾牙、四活塞。', parts: { intake: 'cai', header: 'h421', exhaust: 'cat60', ecu: 'map', flywheel: 'light', clutch: 'sport', final: 'short', susp: 'coil', arb: 'rear', tyre: 'sport', brake: 'bbk4', caliper: 'red', wheel: 'ten', wheelColour: 'bronze', lip: 'kit', skirt: 'kit', rearlip: 'kit', wing: 'lip', badge: 'red', shifter: 'short', knob: 'white' }, tune: { vtec: 5400, limiter: 8600, drop: 35, stiff: 5, camF: -2, camR: -1.5 } },
+  { id: 'track', name: '賽道 NA', note: 'Stage 3 凸輪、機械 LSD、GT 尾翼。', parts: { intake: 'cai', header: 'h41', exhaust: 'ti70', cams: 'st3', base: 'na', ecu: 'map', flywheel: 'light', clutch: 'sport', final: 'short', lsd: 'plate', susp: 'coil', arb: 'both', tyre: 'semi', brake: 'bbk6', caliper: 'yellow', wheel: 'twelve', wheelColour: 'gun', lip: 'carbon', skirt: 'carbon', rearlip: 'carbon', wing: 'gt', hood: 'vent', badge: 'red', seat: 'bucket', steer: 'suede', strip: 'race', shifter: 'short', knob: 'white' }, tune: { vtec: 5600, limiter: 9000, drop: 45, stiff: 8, camF: -3.25, camR: -2.25 } },
+  { id: 'k24', name: 'K24 大扭力', note: '2.4 公升中缸，扭力行先。', parts: { intake: 'cai', header: 'h421', exhaust: 'cat60', cams: 'st2', base: 'k24', ecu: 'map', clutch: 'sport', lsd: 'plate', susp: 'coil', arb: 'rear', tyre: 'sport', brake: 'bbk4', caliper: 'red', wheel: 'six', wheelColour: 'bronze', lip: 'kit', wing: 'lip', badge: 'red', shifter: 'short' }, tune: { vtec: 5000, limiter: 8200, drop: 35, stiff: 5, camF: -2, camR: -1.5 } },
+  { id: 'turbo', name: 'Turbo', note: '0.7 bar，雙片極子配長尾牙。', parts: { intake: 'cai', header: 'oem', exhaust: 'ti70', boost: 'turbo', ecu: 'map', clutch: 'twin', final: 'long', lsd: 'plate', susp: 'coil', arb: 'both', tyre: 'semi', brake: 'bbk6', caliper: 'red', wheel: 'mesh', wheelColour: 'gun', lip: 'carbon', skirt: 'carbon', rearlip: 'carbon', wing: 'mid', hood: 'vent', badge: 'red', shifter: 'short' }, tune: { vtec: 5500, limiter: 8400, drop: 40, stiff: 7, camF: -2.5, camR: -1.75 } },
 ];
 
 export const stockBuild = () => ({

@@ -40,7 +40,7 @@ export function asphalt({ width, length, px = 1024, py = 1024, lines = [], track
   });
 }
 export const grass = () => canvas(512, 512, (g, w, h) => {
-  ground(g, w, h, [122, 130, 92], { blotch: [[6, 6, 30], [18, 18, 30], [64, 64, 36]], grain: 20, seed: 21, tint: [24, 0, 8] });
+  ground(g, w, h, [132, 136, 106], { blotch: [[6, 6, 30], [18, 18, 30], [64, 64, 36]], grain: 20, seed: 21, tint: [24, 0, 8] });
   const r = rng(8); for (let i = 0; i < 5200; i++) { const x = r() * w, y = r() * h, l = 3 + r() * 7; g.strokeStyle = r() < .5 ? `rgba(${40 + r() * 30},${66 + r() * 30},30,.5)` : `rgba(${130 + r() * 50},${140 + r() * 40},84,.45)`; g.lineWidth = 1 + r(); g.beginPath(); g.moveTo(x, y); g.lineTo(x + (r() - .5) * 5, y - l); g.stroke(); }
 });
 // sprayed concrete slope with weep holes and rain stains, 8 m × 8 m
