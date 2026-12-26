@@ -6,7 +6,7 @@ function learner(slope = 0, build = stockBuild()) {
   const s = new Session({ spec: buildSpec(build), world: street(slope), mode: 'manual', steer: 'auto' }), done = {}, coach = new Coach(s, done), c = s.car, I = s.input, seen = [];
   const run = (sec, f) => { for (let t = 0; t < sec; t += F) { if (f && f(t) === true) return true; s.update(F); for (const e of s.events.splice(0)) { seen.push(e.type); coach.event(e); } coach.update(F); const l = coach.line(); assert.ok(l && l.text !== undefined, 'always something to show'); } return false; };
   const rev = rpm => { I.throttle = Math.max(0, Math.min(.9, I.throttle + (rpm - c.rpm) * .00006 - (c.we * RPM - (run.last || c.rpm)) * .0004)); run.last = c.rpm; };
-  I.clutch = 1; assert.equal(s.start(), ''); run(1.6); assert.ok(c.on, 'engine runs'); return { s, c, I, coach, done, run, rev, seen };
+  I.clutch = 1; assert.equal(s.start(), ''); run(2.3); assert.ok(c.on, 'engine runs'); return { s, c, I, coach, done, run, rev, seen };
 }
 const away = (d, rpm, hold = .5) => { const { I, c, run, rev } = d; run(1.4, () => rev(rpm)); run(.6, () => { rev(rpm); I.clutch = Math.max(.44, I.clutch - F * 1.2); }); run(hold, () => rev(rpm)); I.hand = 0; run(2.2, () => { I.throttle = Math.max(I.throttle, .22); I.clutch = Math.max(0, I.clutch - F * (c.locked ? 2 : .22)); }); };
 

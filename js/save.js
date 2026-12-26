@@ -20,11 +20,11 @@ function cleanSet(s) { const o = { ...DEFAULTS }; for (const k in o) if (s && ty
 
 export function load() {
   let d = null; try { d = JSON.parse(localStorage.getItem(KEY)); } catch { /* private mode or damaged data */ }
-  const first = !d, kit = presetBuild('kit'); return { first, sheet: SHEETS.some(s => s.id === d?.sheet) ? d.sheet : 'white', builds: Object.fromEntries(SHEETS.map((s, i) => [s.id, d?.builds?.[s.id] ? cleanBuild(d.builds[s.id]) : i === 0 ? cleanBuild(kit) : i === 1 ? cleanBuild(stockBuild()) : cleanBuild(presetBuild('touge'))])), set: cleanSet(d?.set), best: d?.best && typeof d.best === 'object' ? d.best : {}, done: d?.done && typeof d.done === 'object' ? d.done : {}, seen: d?.seen || {} };
+  const first = !d, kit = presetBuild('kit'); return { first, sheet: SHEETS.some(s => s.id === d?.sheet) ? d.sheet : 'white', builds: Object.fromEntries(SHEETS.map((s, i) => [s.id, d?.builds?.[s.id] ? cleanBuild(d.builds[s.id]) : i === 0 ? cleanBuild(kit) : i === 1 ? cleanBuild(stockBuild()) : cleanBuild(presetBuild('touge'))])), set: cleanSet(d?.set), best: d?.best && typeof d.best === 'object' ? d.best : {}, done: d?.done && typeof d.done === 'object' ? d.done : {}, seen: d?.seen || {}, odo: Number.isFinite(d?.odo) && d.odo >= 0 ? d.odo : 0 };
 }
 let timer = 0;
 export function save(st) { clearTimeout(timer); timer = setTimeout(() => flush(st), 250); }
-export function flush(st) { try { const { sheet, builds, set, best, done, seen } = st; localStorage.setItem(KEY, JSON.stringify({ sheet, builds, set, best, done, seen })); return true; } catch { return false; } }
+export function flush(st) { try { const { sheet, builds, set, best, done, seen, odo } = st; localStorage.setItem(KEY, JSON.stringify({ sheet, builds, set, best, done, seen, odo })); return true; } catch { return false; } }
 
 // ---- a build as a short link: one digit per part, then the sliders and the plate ------------------
 export function toCode(b) { return [PARTS.map(p => p.options.findIndex(o => o.id === b.parts[p.id]).toString(36)).join(''), TUNE.map(t => Math.round((b.tune[t.id] - t.min) / t.step).toString(36)).join('.'), encodeURIComponent(b.plate), b.plateStyle === 'long' ? 'L' : 'S'].join('~'); }

@@ -1,7 +1,6 @@
 // Right-hand-drive cabin: dash, cluster, Recaro seats, Momo wheel, six-speed lever.
 import * as THREE from '../../vendor/three/three.module.min.js';
 import { Shop } from './surface.js';
-import { canvasTex } from './materials.js';
 import { D as D0, V, add, place, rbox, cyl, ball, ring, lathe, tube, slab, rounded, loft } from './kit.js';
 import { hermite } from './body.js';
 import { CABIN } from './shape.js';
@@ -12,54 +11,7 @@ export const EYE = [1580 - FWD, 372, 1195];                                     
 export const WHEEL = { c: [1072 - FWD, 372, 884], tilt: 24 * Math.PI / 180 };
 export const LEVER = { c: [1196 - FWD, 8, 548], len: .196 };
 
-// ── instrument cluster ────────────────────────────────────────────────────────
-const CL = { w: .312, h: .117, px: 1344, py: 504 };
 export const CLUSTER = { c: [918 - FWD, 372, 947], tilt: .32 };
-const DIAL = { tach: [300, 262, 178], speed: [686, 252, 214], fuel: [1066, 262, 150] };
-const A0 = Math.PI * .75, SW = Math.PI * 1.5;                              // 7:30 round to 4:30
-export const TACH_MAX = 9000, SPEED_MAX = 180;
-function clusterArt(g, w, h) {
-  g.fillStyle = '#060304'; g.fillRect(0, 0, w, h);
-  // the ring lights spill over the black surround
-  for (const [cx, cy, r] of Object.values(DIAL)) { const l = g.createRadialGradient(cx, cy, r * .9, cx, cy, r + 96); l.addColorStop(0, 'rgba(255,30,18,.62)'); l.addColorStop(.35, 'rgba(190,14,10,.30)'); l.addColorStop(1, 'rgba(120,0,0,0)'); g.fillStyle = l; g.fillRect(0, 0, w, h); }
-  const lit = (blur, f) => { g.shadowColor = '#ff2214'; g.shadowBlur = blur; f(); g.shadowBlur = 0; };
-  const F = (s, px, x, y, c, wt = 600) => { g.font = `${wt} ${px}px "Barlow Condensed", "Arial Narrow", Arial, sans-serif`; g.fillStyle = c; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(s, x, y); };
-  const dial = ([cx, cy, r], n, sub, label, red, fs) => {
-    const bg = g.createRadialGradient(cx, cy, r * .2, cx, cy, r); bg.addColorStop(0, '#1a0709'); bg.addColorStop(.75, '#0e0f10'); bg.addColorStop(1, '#17181a');
-    g.fillStyle = bg; g.beginPath(); g.arc(cx, cy, r, 0, 7); g.fill(); lit(16, () => { g.lineWidth = 6; g.strokeStyle = '#ff4a38'; g.stroke(); });
-    if (red) { g.strokeStyle = '#e01526'; g.lineWidth = 11; g.beginPath(); g.arc(cx, cy, r - 15, A0 + SW * red, A0 + SW); g.stroke(); }
-    for (let i = 0; i <= n * sub; i++) {
-      const a = A0 + SW * i / (n * sub), big = i % sub === 0, r0 = r - (big ? 34 : 22), r1 = r - 9;
-      g.strokeStyle = red && i / (n * sub) >= red ? '#ff2a20' : '#ff9a8a'; g.lineWidth = big ? 5 : 2.5; g.beginPath(); g.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0); g.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1); g.stroke();
-      if (big) lit(12, () => F(label(i / sub), fs, cx + Math.cos(a) * (r - 56), cy + Math.sin(a) * (r - 56) + 2, '#ffa595'));
-    }
-  };
-  dial(DIAL.tach, 9, 5, i => i, 8.4 / 9, 40); dial(DIAL.speed, 9, 4, i => i * 20, 0, 40);
-  F('×1000 rpm', 21, 300, 338, '#ff6a5c', 500); F('km/h', 26, 686, 330, '#ff6a5c', 500);
-  // fuel and temperature share the right-hand pod
-  { const [cx, cy, r] = DIAL.fuel; const bg = g.createRadialGradient(cx, cy, 20, cx, cy, r); bg.addColorStop(0, '#1a0709'); bg.addColorStop(1, '#121315'); g.fillStyle = bg; g.beginPath(); g.arc(cx, cy, r, 0, 7); g.fill(); lit(16, () => { g.lineWidth = 6; g.strokeStyle = '#ff4a38'; g.stroke(); });
-    for (const [s, t] of [[-1, ['E', 'F']], [1, ['H', 'C']]]) { for (let i = 0; i <= 4; i++) { const a = (s < 0 ? Math.PI : 0) + s * -(i - 2) * .30; g.strokeStyle = '#ff9a8a'; g.lineWidth = i % 2 ? 2.5 : 5; g.beginPath(); g.moveTo(cx + Math.cos(a) * (r - 34), cy + Math.sin(a) * (r - 34)); g.lineTo(cx + Math.cos(a) * (r - 12), cy + Math.sin(a) * (r - 12)); g.stroke(); }
-      F(t[0], 26, cx + s * 84, cy + 84, s > 0 ? '#ffa595' : '#ff4040'); F(t[1], 26, cx + s * 84, cy - 84, s > 0 ? '#ff4040' : '#ffa595'); }
-  }
-  g.fillStyle = '#1a0508'; g.fillRect(616, 372, 140, 34); F('008421', 30, 686, 390, '#ff5a4a');
-}
-
-export function buildCluster() {
-  const grp = new THREE.Group(), tex = canvasTex(CL.px, CL.py, clusterArt); tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
-  document.fonts?.load?.('600 40px "Barlow Condensed"').then(() => { clusterArt(tex.image.getContext('2d'), CL.px, CL.py); tex.needsUpdate = true; }).catch(() => {});
-  const face = new THREE.Mesh(new THREE.PlaneGeometry(CL.w, CL.h), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false })); grp.add(face);
-  const red = new THREE.MeshBasicMaterial({ color: '#ff2a1e', toneMapped: false }), cap = new THREE.MeshStandardMaterial({ color: '#141517', roughness: .4 });
-  const at = ([x, y]) => [(x / CL.px - .5) * CL.w, (.5 - y / CL.py) * CL.h];
-  const needle = (d, len, w = .0018) => { const n = new THREE.Group(), b = new THREE.Mesh(new THREE.PlaneGeometry(len, w).translate(len / 2 - .006, 0, 0), red), c = new THREE.Mesh(new THREE.CircleGeometry(.0072, 20), cap); c.position.z = .0008; n.add(b, c); const [x, y] = at(d); n.position.set(x, y, .003); grp.add(n); return n; };
-  const k = CL.w / CL.px, tach = needle(DIAL.tach, 158 * k), speed = needle(DIAL.speed, 192 * k), fuel = needle(DIAL.fuel, 118 * k, .0014), temp = needle(DIAL.fuel, 118 * k, .0014);
-  fuel.rotation.z = Math.PI - .33; temp.rotation.z = -.02;
-  const lamp = (x, y, w, h, colour) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: colour, toneMapped: false })); m.position.set(...at([x, y]), .0015); grp.add(m); return m; };
-  const vtec = lamp(300, 398, .016, .0045, '#39d06a'), shift = lamp(300, 60, .012, .0045, '#ff2222');
-  return { group: grp, set(rpm, kmh, vt) {
-    tach.rotation.z = -(A0 + SW * Math.max(0, Math.min(1.02, rpm / TACH_MAX))); speed.rotation.z = -(A0 + SW * Math.max(0, Math.min(1.1, Math.abs(kmh) / SPEED_MAX)));
-    vtec.visible = vt > .5; shift.visible = rpm > 8000;
-  } };
-}
 
 // ── steering wheel, centre at the origin, driver at +z ────────────────────────
 export function buildSteering(M, atlas, kind) {
@@ -79,13 +31,24 @@ export function buildSteering(M, atlas, kind) {
     s.geo('leather', slab(pad, .046, .013, [], 4).translate(0, 0, -.030));
     for (const f of [1, -1]) {
       s.geo('leather', slab(rounded([[f * .066, .040], [f * .120, .030], [f * (R - .002), .036], [f * (R - .002), -.026], [f * .124, -.020], [f * .066, -.034]], [.004, .03, .004, .004, .03, .004]), .020, .006, [], 3).translate(0, 0, -.028));
-      s.geo('leather', slab(rounded([[f * .010, -.066], [f * .054, -.060], [f * .084, -R + .026], [f * .044, -R + .006]], .008), .016, .005).translate(0, 0, -.027));
     }
+    s.geo('leather', slab(rounded([[-.034, -.074], [.034, -.074], [.037, -.110], [.056, -R + .010], [-.056, -R + .010], [-.037, -.110]], [.004, .004, .03, .006, .006, .03]), .018, .006, [], 3).translate(0, 0, -.028)); s.geo('decal', atlas.card('momo', .030, .0075), place(V(0, -.138, -.0095)));
     const H = [[-27, -31], [-36, 31], [-22, 31], [-17.5, 6], [17.5, 6], [22, 31], [36, 31], [27, -31], [14, -31], [16, -5], [-16, -5], [-14, -31]].map(p => [p[0] * .00050, p[1] * .00050]), box = k => rounded([[-.0245 * k, .0215 * k], [.0245 * k, .0215 * k], [.0205 * k, -.0215 * k], [-.0205 * k, -.0215 * k]], .006 * k);
     s.geo('chrome', slab(box(1), .0045, .0012, [box(.86).reverse()]).translate(0, 0, .0135)); s.geo('gloss', slab(box(.88), .001).translate(0, 0, .0138)); s.geo('chrome', slab(H, .003, .0006).translate(0, 0, .0146)); s.geo('decal', atlas.card('srs', .034, .0085), place(V(0, -.052, .0166)));
   }
   s.geo('castBlack', new THREE.CylinderGeometry(.034, .046, .16, 24).rotateX(Math.PI / 2).translate(0, 0, -.11));
   return s.build(M);
+}
+
+// ── ignition switch on the right of the column: a green-lit ring round the keyhole, key and fob ──
+export function buildIgnition(M) {
+  const s = new Shop(), k = new Shop(), g = new THREE.Group(), key = new THREE.Group();
+  s.geo('castBlack', new THREE.CylinderGeometry(.0195, .0235, .058, 28).rotateX(Math.PI / 2).translate(0, 0, -.024)); s.geo('black', new THREE.CircleGeometry(.0185, 28).translate(0, 0, .0052));
+  for (let i = 0; i < 4; i++) s.geo('keyLight', new THREE.RingGeometry(.0098, .0160, 10, 1, i * Math.PI / 2 + .12, Math.PI / 2 - .24).translate(0, 0, .0058));
+  k.geo('steel', rbox(.0024, .0080, .014, .0005, 1).translate(0, 0, .010)); k.geo('castBlack', rbox(.0085, .0290, .034, .0036, 3).translate(0, 0, .031)); k.geo('chrome', slab(rounded([[-.0045, -.0060], [.0045, -.0060], [.0040, .0060], [-.0040, .0060]], .002), .0006).rotateY(Math.PI / 2).translate(.0044, 0, .032));
+  s.geo('chrome', new THREE.TorusGeometry(.0115, .0011, 8, 26).rotateY(.9).translate(.001, -.0145, .046)); s.geo('castBlack', rbox(.0240, .0460, .0120, .0055, 3), place(V(.003, -.048, .047), .10, .5, .06)); s.geo('steel', rbox(.0100, .0070, .0126, .0020, 1), place(V(.003, -.034, .0472), .10, .5, .06));
+  key.add(k.build(M)); g.add(s.build(M), key); g.position.copy(D(1012, 436, 842)); g.rotation.set(.12, .42, 0, 'YXZ');
+  return { group: g, turn(p, dt) { const a = -[0, .62, 1.30, 1.95][p]; key.rotation.z += (a - key.rotation.z) * (dt ? Math.min(1, dt * 18) : 1); } };
 }
 
 // centre stack coordinates: x across, y up its face, z out of it

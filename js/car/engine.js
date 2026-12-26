@@ -49,8 +49,11 @@ export function buildBay(M, atlas, build) {
   s.geo('fluid', rbox(.06, .055, .12, .014, 3), at(84, 330, 842)); s.geo('capBlack', cyl(.024, .016, 18), at(60, 330, 876)); s.geo('steel', cyl(.021, .15, 18), at(84, 330, 802, Math.PI / 2)); s.geo('castBlack', cyl(.112, .05, 32), at(WALL - 40, 330, 790, Math.PI / 2));
   s.geo('castBlack', rbox(.13, .09, .24, .012, 2), at(-350, 500, 742)); s.geo('decal', atlas.card('ebrake', .03, .03).rotateX(-Math.PI / 2), at(-350, 500, 788));
   s.geo('castAlu', rbox(.09, .09, .10, .012, 2), at(-180, 455, 690)); for (let i = 0; i < 5; i++) s.geo('steel', tube([D(-200 + i * 14, 455, 735), D(-190 + i * 16, 440, 770 + i * 4), D(-60 + i * 12, 390, 768 + i * 6), D(90, 360 + i * 8, 740)], .0032, 16, 6));
-  // strut bar
-  if (P.brace === 'alu') {
+  // strut bar: every Euro R left the factory with one, the upgrade is a thicker aluminium tube on blue towers
+  if (P.brace !== 'alu') {
+    for (const f of [-1, 1]) s.geo('castBlack', slab(rounded([[-.075, -.06], [.075, -.06], [.06, .07], [-.06, .07]], .025), .005, .0012, [Array.from({ length: 16 }, (_, i) => { const a = -i / 16 * Math.PI * 2; return [Math.cos(a) * .044, Math.sin(a) * .044]; })]).rotateX(-Math.PI / 2), at(28, f * 520, 836));
+    s.geo('castBlack', tube([D(28, -470, 846), D(40, -400, 866), D(48, -200, 878), D(48, 200, 878), D(40, 400, 866), D(28, 470, 846)], .0115, 44, 12));
+  } else {
     for (const f of [-1, 1]) { s.geo('blue', slab(rounded([[-.10, -.075], [.10, -.075], [.085, .085], [-.085, .085]], .03), .006, .0015, [Array.from({ length: 20 }, (_, i) => { const a = -i / 20 * Math.PI * 2; return [Math.cos(a) * .046, Math.sin(a) * .046]; })]).rotateX(-Math.PI / 2), at(28, f * 520, 836)); s.geo('steel', cyl(.010, .05, 12), at(28, f * 428, 858, Math.PI / 2)); s.geo('blue', rbox(.030, .05, .05, .008, 2), at(28, f * 432, 858)); }
     s.geo('alu', tube([D(28, -420, 868), D(48, -200, 884), D(48, 200, 884), D(28, 420, 868)], .0165, 40, 14));
   }

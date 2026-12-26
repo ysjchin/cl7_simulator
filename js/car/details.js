@@ -68,7 +68,7 @@ export function buildDetails(shop, body, atlas) {
     add(shop, 'paint', g, m, true);
     const P2 = pod(0, 1, .0012), strip = [], z0 = -.030, z1 = -.017;                                          // band cut out of the same shape
     for (let i = 0; i <= 26; i++) { const x = -.080 + .180 * i / 26; strip.push([z0 + .003 * Math.min(1, i / 4), (z0 + z1) / 2, z1].map(y => { let best = null; for (let a = 0; a <= nu; a++) for (let j = 0; j < nv; j++) { const p = P2[a][j]; if (p.z > .01) continue; const d = (p.x - x) ** 2 + (p.y - y) ** 2; if (!best || d < best.d) best = { d, p }; } return V(x, y, best.p.z - .002); })); }
-    add(shop, 'gap', loft(strip.map(r => [V(r[0].x, r[0].y - .0025, r[0].z + .0012), V(r[2].x, r[2].y + .0025, r[2].z + .0012)]), { closed: false }), m, true); add(shop, 'indicator', loft(strip, { closed: false, soft: true }), m, true);
+    add(shop, 'gap', loft(strip.map(r => [V(r[0].x, r[0].y - .0025, r[0].z + .0012), V(r[2].x, r[2].y + .0025, r[2].z + .0012)]), { closed: false }), m, true); for (const [n, k] of [['indicatorR', m], ['indicatorL', MIRROR.clone().multiply(m)]]) add(shop, n, loft(strip, { closed: false, soft: true }), k);
     const face = rounded([[-.094, -.056], [.092, -.060], [.098, .058], [-.088, .054]], .030);
     add(shop, 'black', slab(face, .012, .002), place(V(0, 0, .012)).premultiply(m), true); add(shop, 'mirror', slab(face.map(p => [p[0] * .93, p[1] * .90]), .001), place(V(0, 0, .0245)).premultiply(m), true);
     // black arm and the triangle it bolts to

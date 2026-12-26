@@ -3,22 +3,28 @@
 import * as THREE from '../../vendor/three/three.module.min.js';
 import { Shop } from './surface.js';
 import { buildBody } from './body.js';
-import { makeMaterials, PAINT } from './materials.js';
+import { makeMaterials, canvasTex, PAINT } from './materials.js';
 import { makeAtlas } from './atlas.js';
 import { buildDetails, buildPlates } from './details.js';
 import { LIP, SKIRT, REARLIP, WING, TIPS, HOOD } from './aero.js';
 import { buildWheel, buildBrake } from './wheels.js';
-import { buildCabin, buildCluster, buildSteering, buildAudio, buildKnob, buildSeats, buildRear, WHEEL, LEVER, CLUSTER, EYE } from './cabin.js';
+import { buildCabin, buildSteering, buildIgnition, buildAudio, buildKnob, buildSeats, buildRear, WHEEL, LEVER, CLUSTER, EYE } from './cabin.js';
+import { buildCluster } from './cluster.js';
 import { buildBay, buildUnder } from './engine.js';
 import { D } from './kit.js';
 import { optionOf } from '../data/parts.js';
 import { CAR } from '../data/car.js';
 
 export { EYE };
+let haloT = null; const haloTex = () => haloT ||= canvasTex(128, 128, g => { const r = g.createRadialGradient(64, 64, 0, 64, 64, 64); r.addColorStop(0, 'rgba(255,255,255,.95)'); r.addColorStop(.08, 'rgba(255,255,255,.55)'); r.addColorStop(.25, 'rgba(255,255,255,.16)'); r.addColorStop(.6, 'rgba(255,255,255,.035)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 128, 128); });
 const PIVOT = .32;                                                        // height the body rolls about
-const SEE_THROUGH = ['paint', 'paintHood', 'carbon', 'hoodUnder', 'black', 'liner', 'glassF', 'glassS', 'glassB', 'glassR', 'ceramic', 'sash', 'gloss', 'headliner', 'dash', 'dashTrim', 'silver', 'door', 'cloth', 'seatSide', 'suede', 'carpet', 'leather', 'lens', 'tailRed', 'tailStop', 'tailAmber', 'tailClear', 'indicator', 'visor', 'grilleBar', 'paintDark', 'titanium', 'lampBlack', 'bayWhite', 'honeycomb', 'darkChrome', 'gap', 'decal', 'plate', 'atlasCard', 'reflector'];
+const SEE_THROUGH = ['paint', 'paintHood', 'carbon', 'hoodUnder', 'black', 'liner', 'glassF', 'glassS', 'glassB', 'glassR', 'ceramic', 'sash', 'gloss', 'headliner', 'dash', 'dashTrim', 'silver', 'door', 'cloth', 'seatSide', 'suede', 'carpet', 'leather', 'lens', 'tailRed', 'tailStop', 'tailAmberL', 'tailAmberR', 'tailClear', 'indicatorL', 'indicatorR', 'visor', 'grilleBar', 'paintDark', 'titanium', 'lampBlack', 'bayWhite', 'honeycomb', 'darkChrome', 'gap', 'decal', 'plate', 'atlasCard', 'reflector'];
 // lever positions seen from the driver's seat: [across, fore-aft]
+const PARKED = { key: 0, dial: { glow: .3, sweep: 0, fuel: 0, temp: 0 }, lit: {}, odo: 0, km: 0 };                // nobody in the car
 export const GATE = { 0: [0, 0], 1: [-1, -1], 2: [-1, 1], 3: [0, -1], 4: [0, 1], 5: [1, -1], 6: [1, 1], '-1': [1.75, 1] };
+
+// where light spills from a lamp: [lamp switch, x, y, z, size, colour]; x is mirrored unless the switch has a side
+const HALO = [['low', .654, .655, -.70, 1.5, '#fff0d0'], ['high', .530, .641, -.75, 1.7, '#fff4e0'], ['fog', .613, .384, -.83, .55, '#fff0d0'], ['turn', .735, .680, -.62, .75, '#ff8a14'], ['turn', .680, .849, 3.51, .62, '#ff7a10'], ['small', .531, .853, 3.57, .42, '#ff1a10'], ['brake', .500, .853, 3.58, .95, '#ff1a10'], ['reverse', .322, .845, 3.60, .6, '#ffffff'], ['turn', .905, .985, .655, .32, '#ff8a14']];
 
 export class Car {
   constructor(build) {
@@ -35,7 +41,7 @@ export class Car {
     this.hinge = new THREE.Group(); this.hinge.position.copy(D(262, 0, 930)); this.hoodIn = new THREE.Group(); this.hoodIn.position.copy(this.hinge.position).negate(); this.hinge.add(this.hoodIn); this.body.add(this.hinge);
     this.hoodIn.add(hood.build(M)); this.paintHood = M.paintHood; this.hoodSkin = this.hoodIn.children[0].children.find(m => m.name === 'paintHood'); this.hoodLining = this.hoodIn.children[0].children.filter(m => m.name === 'hoodUnder');
     // cluster, steering wheel and lever move
-    this.cluster = buildCluster(); this.cluster.group.position.copy(D(...CLUSTER.c)); this.cluster.group.rotation.x = -CLUSTER.tilt; this.body.add(this.cluster.group);
+    this.cluster = buildCluster(); this.cluster.group.position.copy(D(...CLUSTER.c)); this.cluster.group.rotation.x = -CLUSTER.tilt; this.ignition = buildIgnition(M); this.body.add(this.cluster.group, this.ignition.group);
     const tilt = new THREE.Group(); tilt.position.copy(D(...WHEEL.c)); tilt.rotation.x = -WHEEL.tilt; this.rim = new THREE.Group(); tilt.add(this.rim); this.body.add(tilt);
     this.lever = new THREE.Group(); this.lever.position.copy(D(...LEVER.c)); this.body.add(this.lever); this.gate = [0, 0];
     this.bayGroup = new THREE.Group(); this.underGroup = new THREE.Group(); this.body.add(this.bayGroup, this.underGroup);
@@ -44,6 +50,7 @@ export class Car {
       flip.rotation.y = side < 0 ? Math.PI : 0; flip.add(still, spin); knuckle.add(flip); knuckle.rotation.order = 'YZX'; this.root.add(knuckle);
       return { side, front: i < 2, knuckle, spin, still, a: 0 };
     });
+    this.halo = HALO.flatMap(([k, x, y, z, size, c]) => [1, -1].map(f => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloTex(), color: c, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, depthTest: false, fog: false, toneMapped: false })); sp.position.set(f * x, y, z); sp.scale.setScalar(size); sp.visible = false; sp.renderOrder = 6; sp.userData = { k: k === 'turn' ? f > 0 ? 'right' : 'left' : k, n: new THREE.Vector3(f * .42, .05, z < .9 ? -1 : 1).normalize() }; this.body.add(sp); return sp; })); this.haze = 0;
     this.slots = {}; this.open = 0; this.openTo = 0; this.xrayOn = false; this.drop = 0; this.lampState = {};
     this.apply(build);
   }
@@ -108,17 +115,27 @@ export class Car {
     const want = look.lever || GATE[v ? v.gear : 0], kk = dt ? Math.min(1, dt * 16) : 1;
     this.gate[0] += (want[0] - this.gate[0]) * kk; this.gate[1] += (want[1] - this.gate[1]) * kk;
     this.lever.rotation.set(this.gate[1] * .21, 0, -this.gate[0] * .15);
-    this.cluster.set(v ? v.rpm : 0, v ? v.kmh : 0, v ? v.vtec : 0);
+    this.gauges(look.engine || v, look.el, dt);
     // bonnet
     if (this.open !== this.openTo) { const d = this.openTo - this.open; this.open = Math.abs(d) < .004 || !dt ? this.openTo : this.open + d * Math.min(1, dt * 5); }
     this.hinge.rotation.x = this.open * .92; this.bayGroup.visible = this.open > .01 || this.xrayOn; this.underGroup.visible = this.bayGroup.visible; for (const m of this.hoodLining) m.visible = this.open > .01;
   }
 
-  lights({ head = 0, brake = 0, reverse = 0, fog = 0, turn = 0 }) {
-    const key = [head, brake > .02, reverse, fog, turn].join(); if (key === this.lightKey) return; this.lightKey = key;
-    const M = this.M; M.projector.emissiveIntensity = head ? 5 : 0; M.highBulb.emissiveIntensity = head > 1 ? 6 : 0; M.posBulb.emissiveIntensity = head ? 2.5 : 0; M.fogLens.emissiveIntensity = fog ? 1.5 : 0;
-    M.tailRed.emissiveIntensity = head ? .25 : 0; M.tailStop.emissiveIntensity = brake > .02 ? 3.2 : head ? .7 : 0; M.stopHigh.emissiveIntensity = brake > .02 ? 4 : 0; M.indicator.emissiveIntensity = M.tailAmber.emissiveIntensity = turn ? 1.8 : 0;
-    M.tailClear.emissiveIntensity = reverse ? 1.6 : 0;
+  // needles, warning lights and the key in its switch
+  gauges(v, el = PARKED, dt = 0) { this.cluster.set({ rpm: v ? v.rpm : 0, kmh: v ? v.kmh : 0, odo: el.odo, trip: el.km, dial: el.dial, lit: el.lit }); this.ignition.turn(v && v.crank > 0 ? 3 : el.key, dt); }
+
+  // small, low, high, fog, brake, reverse, left, right: on or off
+  lights(o) {
+    const key = ['small', 'low', 'high', 'fog', 'brake', 'reverse', 'left', 'right'].map(k => o[k] ? 1 : 0).join(''); if (key === this.lightKey) return; this.lightKey = key;
+    const M = this.M, set = (m, v) => { M[m].emissiveIntensity = v; }; set('projector', o.low ? 5 : 0); set('highBulb', o.high ? 6 : 0); set('posBulb', o.small ? 2.5 : 0); set('fogLens', o.fog ? 1.5 : 0);
+    set('tailRed', o.small ? .25 : 0); set('tailStop', o.brake ? 3.2 : o.small ? .7 : 0); set('stopHigh', o.brake ? 4 : 0); set('tailClear', o.reverse ? 1.6 : 0);
+    for (const [k, n] of [['left', 'L'], ['right', 'R']]) { set('indicator' + n, o[k] ? 2.2 : 0); set('tailAmber' + n, o[k] ? 2.2 : 0); }
+    for (const h of this.halo) h.visible = !!o[h.userData.k] && this.haze > 0;
+  }
+
+  // how strongly lamps bloom: next to nothing in daylight, a lot at night, and only seen from the side they shine to
+  bloom(v, cam) {
+    if (v !== this.haze) { this.haze = v; this.lightKey = ''; } const e = this.eyeAt ||= new THREE.Vector3(); this.body.worldToLocal(e.copy(cam)); for (const h of this.halo) { if (!h.visible) continue; const c = (this.toEye ||= new THREE.Vector3()).subVectors(e, h.position).normalize().dot(h.userData.n); h.material.opacity = v * Math.max(0, Math.min(1, c * 1.8 - .25)); }
   }
 
   xray(on) {
@@ -131,5 +148,5 @@ export class Car {
   }
   // hide what a camera inside the car should not see, or does not need
   inside(on) { this.M.headliner.side = THREE.DoubleSide; this.cockpit = on; }
-  dispose() { this.group.traverse(o => o.geometry?.dispose()); for (const m of Object.values(this.M)) m.dispose(); }
+  dispose() { this.cluster.dispose(); this.group.traverse(o => { if (o.isSprite) o.material.dispose(); else o.geometry?.dispose(); }); for (const m of Object.values(this.M)) m.dispose(); }
 }

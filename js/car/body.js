@@ -196,12 +196,12 @@ export function buildBody(shop, hoodShop = shop, low = { front: shop, rear: shop
   shop.add('lampBlack', shifted(lamp.a, 58, [1, -.2, 0])); shop.add('lampBlack', walls(lamp.rim, () => [58, -11.6, 0]));
   { const e = split(lamp.a, (x, y, z, s) => SHAPES.lamp(s, z) + 9); shop.add('gloss', shifted(e.b, -3));
     const w = outline([[840, 701], [1066, 708], [1036, 674], [832, 655]], { round: 2 }), i = split(lamp.a, (x, y, z, s) => w(s, z));
-    shop.add('indicator', shifted(i.a, -12)); shop.add('chrome', walls(i.rim, v => [-v[3] * 14, -v[4] * 14, -v[5] * 14])); }
+    for (const [n, sd] of [['indicatorR', 1], ['indicatorL', -1]]) shop.add(n, shifted(i.a, -12), sd); shop.add('chrome', walls(i.rim, v => [-v[3] * 14, -v[4] * 14, -v[5] * 14])); }
 
   // rear lamps: one lens, artwork painted in (u, z), split so each bulb can light up on its own
   {
     const round = (u, z, r) => (s, t) => Math.hypot(s - u, t - z) - r;
-    let r = split(tail.a, (x, y, z, s) => outline(TAIL.amber, { round: 3 })(s, z)); shop.add('tailAmber', shifted(r.a, 1));
+    let r = split(tail.a, (x, y, z, s) => outline(TAIL.amber, { round: 3 })(s, z)); for (const [n, sd] of [['tailAmberR', 1], ['tailAmberL', -1]]) shop.add(n, shifted(r.a, 1), sd);
     r = split(r.b, (x, y, z, s) => round(...TAIL.stop)(s, z)); shop.add('tailStop', shifted(r.a, 1));
     r = split(r.b, (x, y, z, s) => round(...TAIL.pos)(s, z)); shop.add('tailStop', shifted(r.a, 1));
     r = split(r.b, (x, y, z, s) => round(...TAIL.rev)(s, z)); shop.add('tailClear', shifted(r.a, 1)); shop.add('tailRed', shifted(r.b, 1));

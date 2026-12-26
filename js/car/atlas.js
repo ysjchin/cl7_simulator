@@ -4,7 +4,7 @@ import * as THREE from '../../vendor/three/three.module.min.js';
 const SIZE = 1024;
 const R = {
   plateF: [0, 0, 512, 110], plateR: [0, 114, 512, 110], euroR: [0, 230, 420, 84], accord: [0, 320, 420, 64], cover: [0, 390, 512, 110],
-  recaro: [0, 506, 256, 52], knob: [520, 0, 140, 140], audio: [520, 146, 500, 220], hvac: [520, 372, 500, 170], srs: [264, 506, 160, 40], ecu: [430, 506, 86, 40],
+  recaro: [0, 506, 256, 52], knob: [520, 0, 140, 140], audio: [520, 146, 500, 220], hvac: [520, 372, 500, 170], srs: [264, 506, 160, 40], momo: [264, 556, 160, 40], ecu: [430, 506, 86, 40],
   ebrake: [430, 550, 80, 80], plateFs: [0, 660, 440, 220], plateRs: [450, 660, 440, 220], screen: [0, 886, 248, 136],
 };
 const COND = '"Barlow Condensed", "Arial Narrow", "Helvetica Neue", Arial, sans-serif';
@@ -36,6 +36,7 @@ export function makeAtlas(plate = 'CL 7') {
     at('cover', (w, h) => { g.strokeStyle = '#4a4c4e'; g.lineWidth = 3; g.beginPath(); g.roundRect(5, 5, w - 10, h - 10, 12); g.stroke(); word('i-VTEC', w / 2, 40, `700 62px ${COND}`, '#c4121f'); g.lineWidth = 2; g.strokeStyle = '#b3202b'; g.font = `700 32px ${COND}`; g.letterSpacing = '8px'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.strokeText('DOHC', w / 2 + 4, 86); g.letterSpacing = '0px'; });
     at('recaro', (w, h) => { g.letterSpacing = '6px'; word('RECARO', w / 2 + 3, h / 2 + 2, `700 40px ${COND}`, '#d9dadc'); g.letterSpacing = '0px'; });
     at('srs', (w, h) => word('SRS AIRBAG', w / 2, h / 2, `600 26px ${COND}`, '#77797c'));
+    at('momo', (w, h) => { g.letterSpacing = '4px'; word('momo', w / 2 + 2, h / 2 - 2, `700 38px ${COND}`, '#85888c'); g.letterSpacing = '0px'; });
     at('ecu', () => {});
     at('ebrake', (w, h) => { word('H', w / 2, h / 2, `700 60px ${COND}`, '#d9dadc'); });
     at('knob', (w, h) => {

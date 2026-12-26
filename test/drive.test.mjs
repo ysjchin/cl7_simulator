@@ -30,3 +30,18 @@ test('lane changes on the expressway settle in the next lane', () => {
   const s = new Session({ spec, world: hw, site: 'highway', mode: 'auto', steer: 'auto' }); s.reset({ running: true }); s.input.throttle = .5; for (let t = 0; t < 14; t += F) s.update(F);
   s.input.steer = 1; for (let t = 0; t < .5; t += F) s.update(F); s.input.steer = 0; for (let t = 0; t < 6; t += F) s.update(F); assert.ok(Math.abs(s.at.d - 4.175) < .35, `d ${s.at.d.toFixed(2)}`);
 });
+
+test('one press turns the key, waits for the warning lights, then cranks; after a stall it cranks at once', () => {
+  const s = new Session({ spec, world: touge, site: 'touge', mode: 'manual' }), run = t => { for (let i = 0; i < t * 60; i++) s.update(F); }, seen = () => s.events.splice(0).filter(e => e.type === 'switch').map(e => e.k);
+  assert.equal(s.el.key, 0); s.input.clutch = 1; assert.equal(s.start(), ''); run(.3); assert.ok(!s.car.on && s.car.crank <= 0 && s.el.lit.oil && s.el.lit.batt, 'key at ON, engine still'); assert.ok(seen().includes('key'));
+  run(1.6); assert.ok(s.car.on); run(1); assert.ok(!s.el.lit.oil && s.el.lit.srs); s.gear(1); s.input.clutch = 0; run(1); assert.equal(s.car.on, false, 'stalled'); assert.ok(s.el.lit.oil);
+  assert.equal(s.start(), 'clutch', 'in gear with the clutch up'); s.input.clutch = 1; run(.1); assert.equal(s.start(), ''); run(.1); assert.ok(s.car.crank > 0, 'no wait the second time'); run(1); assert.ok(s.car.on);
+  s.start(); run(.2); assert.ok(!s.car.on && s.el.key === 0, 'same button switches it off');
+});
+
+test('changing lane: indicator first, and it cancels when the car is across', () => {
+  const s = new Session({ spec, world: hw, site: 'highway', mode: 'auto', steer: 'auto' }), run = t => { for (let i = 0; i < t * 60; i++) s.update(F); };
+  s.reset({ running: true }); s.input.throttle = .6; run(9); assert.ok(s.car.kmh > 50); s.events.length = 0;
+  const d0 = s.laneD; s.shiftLane(-1); if (s.laneD === d0) s.shiftLane(1); assert.ok(s.events.some(e => e.type === 'nosignal'), 'told off for not signalling'); run(6); assert.ok(Math.abs(s.at.d - s.laneD) < .5);
+  const back = Math.sign(d0 - s.laneD) * s.dir; s.events.length = 0; assert.equal(s.el.signal(back), ''); s.shiftLane(back); assert.ok(!s.events.some(e => e.type === 'nosignal')); run(1); assert.equal(s.el.turn, back); run(8); assert.equal(s.el.turn, 0, 'cancelled by itself');
+});

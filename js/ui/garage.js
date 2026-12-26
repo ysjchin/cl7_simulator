@@ -33,7 +33,7 @@ export class Garage {
     el.addEventListener('pointermove', e => { const p = P.get(e.pointerId); if (!p) return; if (P.size === 1) S.drag(e.clientX - p[0], e.clientY - p[1]); p[0] = e.clientX; p[1] = e.clientY; if (P.size === 2) { const [a, b] = [...P.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (gap) S.zoom(gap / d); gap = d; } this.app.wake(); });
     for (const n of ['pointerup', 'pointercancel']) el.addEventListener(n, e => { P.delete(e.pointerId); gap = 0; }); el.addEventListener('wheel', e => { e.preventDefault(); S.zoom(1 + Math.sign(e.deltaY) * .07); this.app.wake(); }, { passive: false });
   }
-  view(name) { const S = this.app.stage, c = S.car; c.openTo = name === 'bay' ? 1 : 0; c.xray(name === 'under'); S.look(name); this.hoodB.setAttribute('aria-pressed', String(name === 'bay')); this.xrayB.setAttribute('aria-pressed', String(name === 'under')); this.cabB.setAttribute('aria-pressed', String(name === 'cabin')); this.app.wake(1600); }
+  view(name) { const S = this.app.stage, c = S.car; c.openTo = name === 'bay' ? 1 : 0; c.xray(name === 'under'); S.look(name); this.hoodB.setAttribute('aria-pressed', String(name === 'bay')); this.xrayB.setAttribute('aria-pressed', String(name === 'under')); this.cabB.setAttribute('aria-pressed', String(name === 'cabin')); this.app.wake(1600); this.app.sit(name === 'cabin'); }
 
   // ---- the sheet
   draw() {
