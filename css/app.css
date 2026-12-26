@@ -107,6 +107,7 @@ input[type="range"]::-moz-range-thumb { width: 24px; height: 24px; border-radius
 .seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; border: 1.5px solid var(--ink); border-radius: 8px; overflow: hidden; }
 .seg button { min-height: 44px; padding: 4px 6px; font-weight: 500; line-height: 1.2; color: var(--ink); } .seg button + button { border-left: 1px solid var(--ink); }
 .seg [aria-checked="true"] { background: var(--ink); color: #fff; }
+p + .seg { margin-top: 14px; }
 .help { font-size: 13.5px; color: var(--soft); padding-top: 8px; line-height: 1.5; }
 .flip { display: flex; align-items: center; justify-content: space-between; gap: 18px; min-height: 58px; } .flip .lab { margin: 0; } .flip input[type="range"] { max-width: 210px; }
 .flip input[type="checkbox"] { -webkit-appearance: none; appearance: none; flex: none; width: 54px; height: 32px; border-radius: 16px; background: #a9b3ad; position: relative; transition: background .15s; }

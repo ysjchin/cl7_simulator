@@ -57,7 +57,11 @@ class App {
     this.resize(); addEventListener('resize', () => this.resize()); globalThis.visualViewport?.addEventListener('resize', () => this.resize()); addEventListener('orientationchange', () => { tilt.seen = false; setTimeout(() => this.resize(), 120); });
     const un = () => this.sound.unlock(); for (const n of ['touchend', 'pointerup', 'click', 'keydown']) addEventListener(n, un, { capture: true, passive: true });
     document.addEventListener('visibilitychange', () => { if (document.hidden) { flush(this.st); this.sound.ctx?.suspend().catch(() => {}); if (this.screen === 'drive' && !this.paused) this.pause(); } else { this.sound.unlock(); this.awake(); this.wake(); } }); addEventListener('pagehide', () => flush(this.st)); for (const n of ['gesturestart', 'dblclick']) document.addEventListener(n, e => e.preventDefault());
-    this.canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); this.lost = true; note('畫面暫停咗，返嚟緊。'); }); this.canvas.addEventListener('webglcontextrestored', () => { this.lost = false; this.wake(); });
+    this.canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); this.lost = true; note('畫面暫停咗，返嚟緊。'); }); this.canvas.addEventListener('webglcontextrestored', () => {
+      // reflections only lived on the graphics chip: start afresh (builds and records are saved), but never in a loop
+      let was = 0; try { was = +sessionStorage.cl7again || 0; sessionStorage.cl7again = Date.now(); } catch { was = Date.now(); }
+      if (Date.now() - was > 60000) { flush(this.st); location.reload(); } else { this.lost = false; this.wake(); }
+    });
     this.last = performance.now(); requestAnimationFrame(t => this.loop(t)); const m = /^#b=(.+)$/.exec(location.hash), b = m && fromCode(m[1]); if (b) { history.replaceState(null, '', location.pathname + location.search); gotPane(this, b); }
   }
   // ---- job sheet
@@ -71,7 +75,10 @@ class App {
   ignition() { this.sound.unlock(); const on = !this.idle; if (on) { this.idle = new Vehicle(this.stage.spec); this.idle.ctl.hand = 1; this.idle.start(); this.go = 0; } else { this.idle.stop(); const v = this.idle; this.idle = null; this.dying = v; } this.garage.keyB.setAttribute('aria-pressed', String(on)); this.garage.keyB.textContent = on ? '熄匙' : '著車'; this.garage.revB.hidden = !on; this.wake(); }
   rev(v) { this.go = v; this.wake(); }
   // ---- road
-  drive() { document.activeElement?.blur?.(); if (this.idle) this.ignition(); this.dying = null; this.sound.hush(); this.screen = 'drive'; this.paused = false; this.garage.root.remove(); document.body.dataset.screen = 'drive'; this.d = new Drive(this); document.body.append(this.d.root); this.resize(); this.sound.unlock(); this.awake(); this.last = performance.now(); if (this.st.set.steerBy === 'tilt' && !tilt.on) tilt.ask().then(ok => { if (!ok) { this.st.set.steerBy = 'auto'; this.d?.settings(); note('陀螺儀未允許，改咗用自動跟線。'); } }); }
+  drive() {
+    // iOS only grants the motion sensor while the tap is still being handled, so ask before the slow part
+    const ask = this.st.set.steerBy === 'tilt' && !tilt.on ? tilt.ask() : null; document.activeElement?.blur?.(); if (this.idle) this.ignition(); this.dying = null; this.sound.hush(); this.screen = 'drive'; this.paused = false; this.garage.root.remove(); document.body.dataset.screen = 'drive'; this.d = new Drive(this); document.body.append(this.d.root); this.resize(); this.sound.unlock(); this.awake(); this.last = performance.now(); ask?.then(ok => { if (!ok) { this.st.set.steerBy = 'auto'; this.d?.settings(); note('陀螺儀未允許，改咗用自動跟線。'); } });
+  }
   pause() { if (this.paused || this.screen !== 'drive') return; this.paused = true; this.d.ctl.paused = true; this.sound.hush(); this.slip = pausePane(this, this.d); }
   resume() { this.paused = false; if (this.d) this.d.ctl.paused = false; this.last = performance.now(); }
   toGarage() { this.d?.end(); this.d = null; tilt.stop(); this.lock?.release?.().catch(() => {}); this.lock = null; this.screen = 'garage'; this.paused = false; document.body.dataset.screen = 'garage'; document.body.append(this.garage.root); this.stage.garage(); this.home(); this.resize(); }

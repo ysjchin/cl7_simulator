@@ -100,11 +100,25 @@ function sculpt(q, u) {
     // sill: the bottom of the doors tucks in above the garnish
     const s = smooth(430, 500, x) * smooth(2250, 2180, x), h = z - SILL(x); out += s * (6 * smooth(7, -6, h) - 4 * bell(h - 34, 34));
   }
-  // rear bumper: top shelf under the lamps and boot, soft break where it turns down
-  if (u > sx(3300)) { const on = smooth(sx(3330), ry(600), u); back += on * 4 * ridge(z - 684, 60, 8); const b = smooth(ry(560), ry(500), u); back -= b * 17 * smooth(704, 716, z) * smooth(792, 742, z); }
-  // recess for the rear plate
-  if (u > ry(330)) { const yi = lerp(246, 290, (z - 790) / 115); back -= 22 * smooth(yi, yi - 26, y) * smooth(724, 742, z) * smooth(956, 937, z); }
+  // rear bumper: soft break where its top shelf turns down
+  if (u > sx(3300)) back += 4 * smooth(sx(3330), ry(600), u) * ridge(z - 684, 60, 8);
   return [x + back * (u > UEND / 2 ? 1 : -1), y + out, z];
+}
+// Pressed-in areas at the back, in (u, z): the step from bumper shelf to boot lid, and the plate recess, whose
+// sides follow the inner ends of the lamps. Their edges are tighter than the grid, so they are not part of it:
+// contour lines are cut into the finished mesh and the dent and its normals are worked out there exactly.
+const PLATE = outline([[UEND + 200, 722], [ry(222), 722], [ry(246), 790], [ry(290), 905], [ry(299), 930], [ry(289), 950], [ry(258), 958], [UEND + 200, 958]], { smooth: 1 });
+const dent = (u, z) => (u < ry(620) ? 0 : 17 * smooth(ry(560), ry(500), u) * smooth(704, 716, z) * smooth(792, 742, z) + 22 * smooth(0, 24, -PLATE(u, z)));
+const dentNormal = (n, u, z) => {
+  const hu = (dent(u + .5, z) - dent(u - .5, z)), hz = (dent(u, z + .5) - dent(u, z - .5)), k = Math.hypot(n[0], n[1]) || 1;
+  const r = [n[0] / k, n[1] / k - hu, n[2] / k + hz * n[0] / k], l = Math.hypot(...r); return r.map(v => v / l);
+};
+function press(m) {
+  const z = split(m, (x, y, z, s) => ry(620) - s); let r = z.a;
+  for (const h of [704, 707, 710, 713, 716]) { const c = split(r, (x, y, z) => z - h); r = merge(c.a, c.b); }
+  for (const d of [0, 4, 8, 12, 16, 20, 24]) { const c = split(r, (x, y, z, s) => PLATE(s, z) + d); r = merge(c.a, c.b); }
+  for (let k = 0, p = r.p; k < p.length; k += ST) { const u = p[k + 6], z = p[k + 7], n = dentNormal([p[k + 3], p[k + 4], p[k + 5]], u, z); p[k] -= dent(u, z); for (let q = 0; q < 3; q++) p[k + 3 + q] = n[q]; }
+  return merge(z.b, r);
 }
 // Taubin smoothing over the whole grid: irons out ripples shorter than a hand's width without shrinking the form
 function iron(P, rounds) {
@@ -129,8 +143,9 @@ export const probe = (u, z) => {
   let j = 1; const zz = j => lerp(P[i - 1][j][2], P[i][j][2], a); while (j < P[0].length - 1 && zz(j) < z) j++;
   const b = Math.max(0, Math.min(1, (z - zz(j - 1)) / (zz(j) - zz(j - 1)))), g = (i, j) => P[i][j], p = [], du = [], dv = [];
   for (let k = 0; k < 3; k++) { const l = lerp(g(i - 1, j - 1)[k], g(i, j - 1)[k], a), h = lerp(g(i - 1, j)[k], g(i, j)[k], a); p.push(lerp(l, h, b)); dv.push(h - l); du.push(lerp(g(i, j - 1)[k] - g(i - 1, j - 1)[k], g(i, j)[k] - g(i - 1, j)[k], b)); }
-  const n = [dv[1] * du[2] - dv[2] * du[1], dv[2] * du[0] - dv[0] * du[2], dv[0] * du[1] - dv[1] * du[0]], l = Math.hypot(...n) || 1;
-  return { p, n: n.map(v => v / l) };
+  const n = [dv[1] * du[2] - dv[2] * du[1], dv[2] * du[0] - dv[0] * du[2], dv[0] * du[1] - dv[1] * du[0]], l = Math.hypot(...n) || 1, o = n.map(v => v / l);
+  if (u <= ry(620)) return { p, n: o };
+  p[0] -= dent(u, z); return { p, n: dentNormal(o, u, z) };
 };
 // a measured point -> (u, z) on the skin
 export const onSkin = ([x, y, z]) => {
@@ -154,7 +169,7 @@ export const TAIL = { stop: [ry(602), 854, 48], pos: [ry(449), 849, 49], rev: [r
 export const JOIN = { f: hermite([0, fy(238), fy(342), fy(446), fy(500), fy(605), fy(676), fy(730), fy(789), sx(-520), sx(-398)], [424, 424, 426, 431, 473, 476, 478, 481, 486, 485, 480]), r: () => 500 };
 
 export function buildBody(shop, hoodShop = shop, low = { front: shop, rear: shop, visor: null }) {
-  let m = gridMesh(SK.pts, { s: US, t: (i, j, p) => p[2], symStart: true, symEnd: true });
+  let m = press(gridMesh(SK.pts, { s: US, t: (i, j, p) => p[2], symStart: true, symEnd: true }));
 
   // wheel arches: returned lip and a dark liner
   for (const [c, f] of [[AXLE.f, RIM.f], [AXLE.r, RIM.r]]) {
@@ -201,7 +216,7 @@ export function buildBody(shop, hoodShop = shop, low = { front: shop, rear: shop
     outer[n - 1][1] = 0; inner[n - 1] = CUTS.opening[CUTS.opening.length - 1];
     const lip = outer.map((p, i) => { const q = inner[i], l = Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]); return p.map((v, k) => v + (q[k] - v) * 3 / l); });
     shop.add('paint', strip(lip, inner, { rows: 4, bulge: 2.5, flip: true })); shop.add('gap', shifted(strip(outer, lip, { rows: 1, flip: true }), 5, [1, 0, 0]));
-    shop.add('gloss', strip(inner, inner.map(p => [p[0] + 60, p[1] * .985, p[2]]), { rows: 1, flip: true }));
+    shop.add('black', strip(inner, inner.map(p => [p[0] + 60, p[1] * .985, p[2]]), { rows: 1, flip: true }));
     const wide = z => { let w = 0; for (let i = 1; i < src.length; i++) { const a = src[i - 1], b = src[i]; if ((a[2] - z) * (b[2] - z) <= 0 && a[2] !== b[2]) w = Math.max(w, lerp(a[1], b[1], (z - a[2]) / (b[2] - a[2]))); } return w; };
     const face = (y, z) => -912 + 62 * (y / 330) ** 2 + (z - 560) * .12;
     for (let k = 0; k < 10; k++) {
@@ -248,7 +263,7 @@ export function buildBody(shop, hoodShop = shop, low = { front: shop, rear: shop
   // plan curve, its height and how far in the roll-off reaches; what is left over is faded out near the rim.
   const sheet = (H, edges, rim, near = 45) => {
     const raw = (x, y) => { let q = 0; for (const e of edges) { const s = e.along === 'y' ? y : x, d = Math.max(0, e.along === 'y' ? (x - e.f(s)) * e.dir / Math.hypot(1, e.df(s)) : (e.f(s) - y) / Math.hypot(1, e.df(s))), v = e.along === 'y' ? H(e.f(s), s) - e.z(s) : H(s, e.f(s)) - e.z(s); q += Math.max(0, v * Math.max(0, 1 - d / e.reach) ** e.pow) ** 4; } return H(x, y) - q ** .25; };
-    const err = rim.map(p => p[2] - raw(p[0], p[1]));
+    const miss = rim.map(p => p[2] - raw(p[0], p[1])), n = miss.length, err = miss.map((_, i) => { let q = 0, w = 0; for (let k = -12; k <= 12; k++) { const g = Math.exp(-k * k / 40); q += g * miss[Math.max(0, Math.min(n - 1, i + k))]; w += g; } return q / w; });
     // leftover error, averaged over the nearby rim so it dies away without a ridge
     return (x, y) => { let best = 1e18, a = 0, w = 0; for (let i = 0; i < rim.length; i++) { const d = (rim[i][0] - x) ** 2 + (rim[i][1] - y) ** 2, k = 1 / (d + 9) ** 2; a += err[i] * k; w += k; if (d < best) best = d; } return raw(x, y) + a / w * Math.exp(-best / (near * near)); };
   };

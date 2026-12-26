@@ -1,7 +1,7 @@
 // Keeps the whole game on the phone, so it opens without a signal. A new version is fetched in one go
 // under its own name and used from the next launch, so files from two versions never mix.
 // >>> generated
-const VERSION = 'cl7-51fd00f83a';
+const VERSION = 'cl7-4d6649b225';
 const FILES = ["assets/highway.jpg","assets/lane.jpg","assets/props.bin","assets/touge.jpg","css/app.css","icons/icon-180.png","icons/icon-192.png","icons/icon-512-mask.png","icons/icon-512.png","index.html","js/app.js","js/audio/sound.js","js/audio/synth.js","js/car/aero.js","js/car/atlas.js","js/car/body.js","js/car/cabin.js","js/car/details.js","js/car/engine.js","js/car/index.js","js/car/kit.js","js/car/materials.js","js/car/shape.js","js/car/surface.js","js/car/wheels.js","js/compat.js","js/data/car.js","js/data/parts.js","js/drive/coach.js","js/drive/controls.js","js/drive/session.js","js/drive/traffic.js","js/save.js","js/sim/bench.js","js/sim/driver.js","js/sim/spec.js","js/sim/vehicle.js","js/sim/worker.js","js/stage.js","js/ui/dom.js","js/ui/dyno.js","js/ui/garage.js","js/ui/hud.js","js/ui/panes.js","js/world/build.js","js/world/cars.js","js/world/highway.js","js/world/lane.js","js/world/paint.js","js/world/props.js","js/world/road.js","js/world/scene.js","js/world/sites.js","js/world/sky.js","js/world/touge.js","js/world/workshop.js","manifest.webmanifest","vendor/fonts/barlow-condensed-latin-500-normal.woff2","vendor/fonts/barlow-condensed-latin-600-normal.woff2","vendor/fonts/barlow-condensed-latin-700-normal.woff2","vendor/three/three.core.min.js","vendor/three/three.module.min.js"];
 // <<< generated
 const local = p => new URL(p, self.registration.scope).href;
