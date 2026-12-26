@@ -106,7 +106,7 @@ export function makeMaterials(atlas) {
     decal: std({ map: atlas.tex, transparent: true, alphaTest: .25, roughness: .3, metalness: .4, polygonOffset: true, polygonOffsetFactor: -2 }),
     plate: std({ map: atlas.tex, roughness: .5 }),
     // cabin
-    dash: std({ color: '#303134', roughness: .86, side: THREE.DoubleSide }), dashTrim: std({ color: '#6a6d72', roughness: .34, metalness: .8 }), door: std({ color: '#2b2c2f', roughness: .88, side: THREE.DoubleSide }),
+    dash: std({ color: '#303134', roughness: .86, side: THREE.DoubleSide }), dashTrim: std({ color: '#6a6d72', roughness: .34, metalness: .8 }), silver: std({ color: '#a2a6aa', roughness: .4, metalness: .78 }), door: std({ color: '#2b2c2f', roughness: .88, side: THREE.DoubleSide }),
     leather: std({ color: '#1b1c1e', roughness: .6 }), suede: std({ color: '#1c1d1f', roughness: .98 }), cloth: std({ color: '#232427', roughness: .95, side: THREE.DoubleSide }), seatSide: std({ color: '#1b1c1f', roughness: .8 }),
     carpet: std({ color: '#141517', roughness: 1, side: THREE.DoubleSide }), headliner: std({ color: '#8d8b86', roughness: 1, side: THREE.DoubleSide }), floorMetal: std({ color: '#d9d8d3', roughness: .55 }), cage: std({ color: '#e9e8e3', roughness: .35 }),
     atlasCard: std({ map: atlas.tex, roughness: .4, emissive: '#ffffff', emissiveMap: atlas.tex, emissiveIntensity: .35 }),

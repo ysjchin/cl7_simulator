@@ -219,6 +219,10 @@ export const PARTS = [
     { id: 'rear', name: '拆後座', note: '減約 22 kg。', fx: kg(-22, .15) },
     { id: 'race', name: '拆隔音＋半籠', note: '淨減約 48 kg，車廂嘈好多。', fx: all(kg(-48, .45), s => { s.sound.cabin = 1; }) },
   ] },
+  { id: 'audio', group: 'cabin', name: '中控', view: 'cabin', options: [
+    { id: 'oem', name: '原廠音響', note: '' },
+    { id: 'screen', name: '雙 DIN 螢幕', note: '' },
+  ] },
 ];
 
 function wheel(mass, width, rim) {
@@ -243,7 +247,7 @@ export const TUNE = [
 
 export const PRESETS = [
   { id: 'stock', name: '原廠', note: '出廠嘅樣，留嚟做對比。', parts: {} },
-  { id: 'kit', name: '包圍街車', note: '落地包圍、絞牙、18 吋 Y 幅轆。', parts: { intake: 'panel', exhaust: 'cat60', susp: 'coil', brace: 'alu', tyre: 'sport', brake: 'pad', caliper: 'red', wheel: 'y5', wheelColour: 'black', lip: 'kit', skirt: 'kit', rearlip: 'kit', visor: 'smoke', badge: 'red' }, tune: { drop: 35, stiff: 5, camF: -1.5, camR: -1.5 } },
+  { id: 'kit', name: '包圍街車', note: '落地包圍、絞牙、18 吋 Y 幅轆。', parts: { intake: 'panel', exhaust: 'cat60', susp: 'coil', brace: 'alu', tyre: 'sport', brake: 'pad', caliper: 'red', wheel: 'y5', wheelColour: 'black', lip: 'kit', skirt: 'kit', rearlip: 'kit', visor: 'smoke', badge: 'red', audio: 'screen' }, tune: { drop: 35, stiff: 5, camF: -1.5, camR: -1.5 } },
   { id: 'street', name: '街車', note: '短彈簧、六幅轆、60 mm 雙出。', parts: { intake: 'panel', exhaust: 'cat60', susp: 'spring', tyre: 'sport', brake: 'pad', wheel: 'six', wheelColour: 'white', lip: 'kit', wing: 'lip', badge: 'red', shifter: 'short' } },
   { id: 'touge', name: '山路', note: 'VTEC 早開、加速尾牙、四活塞。', parts: { intake: 'cai', header: 'h421', exhaust: 'cat60', ecu: 'map', flywheel: 'light', clutch: 'sport', final: 'short', susp: 'coil', arb: 'rear', tyre: 'sport', brake: 'bbk4', caliper: 'red', wheel: 'ten', wheelColour: 'bronze', lip: 'kit', skirt: 'kit', rearlip: 'kit', wing: 'lip', badge: 'red', shifter: 'short', knob: 'white' }, tune: { vtec: 5400, limiter: 8600, drop: 35, stiff: 5, camF: -2, camR: -1.5 } },
   { id: 'track', name: '賽道 NA', note: 'Stage 3 凸輪、機械 LSD、GT 尾翼。', parts: { intake: 'cai', header: 'h41', exhaust: 'ti70', cams: 'st3', base: 'na', ecu: 'map', flywheel: 'light', clutch: 'sport', final: 'short', lsd: 'plate', susp: 'coil', arb: 'both', tyre: 'semi', brake: 'bbk6', caliper: 'yellow', wheel: 'twelve', wheelColour: 'gun', lip: 'carbon', skirt: 'carbon', rearlip: 'carbon', wing: 'gt', hood: 'vent', badge: 'red', seat: 'bucket', steer: 'suede', strip: 'race', shifter: 'short', knob: 'white' }, tune: { vtec: 5600, limiter: 9000, drop: 45, stiff: 8, camF: -3.25, camR: -2.25 } },

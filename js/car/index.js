@@ -8,7 +8,7 @@ import { makeAtlas } from './atlas.js';
 import { buildDetails, buildPlates } from './details.js';
 import { LIP, SKIRT, REARLIP, WING, TIPS, HOOD } from './aero.js';
 import { buildWheel, buildBrake } from './wheels.js';
-import { buildCabin, buildCluster, buildSteering, buildKnob, buildSeats, buildRear, WHEEL, LEVER, CLUSTER, EYE } from './cabin.js';
+import { buildCabin, buildCluster, buildSteering, buildAudio, buildKnob, buildSeats, buildRear, WHEEL, LEVER, CLUSTER, EYE } from './cabin.js';
 import { buildBay, buildUnder } from './engine.js';
 import { D } from './kit.js';
 import { optionOf } from '../data/parts.js';
@@ -16,7 +16,7 @@ import { CAR } from '../data/car.js';
 
 export { EYE };
 const PIVOT = .32;                                                        // height the body rolls about
-const SEE_THROUGH = ['paint', 'paintHood', 'carbon', 'hoodUnder', 'black', 'liner', 'glassF', 'glassS', 'glassB', 'glassR', 'ceramic', 'sash', 'gloss', 'headliner', 'dash', 'dashTrim', 'door', 'cloth', 'seatSide', 'suede', 'carpet', 'leather', 'lens', 'tailRed', 'tailStop', 'tailAmber', 'tailClear', 'indicator', 'visor', 'grilleBar', 'paintDark', 'titanium', 'lampBlack', 'bayWhite', 'honeycomb', 'darkChrome', 'gap', 'decal', 'plate', 'atlasCard', 'reflector'];
+const SEE_THROUGH = ['paint', 'paintHood', 'carbon', 'hoodUnder', 'black', 'liner', 'glassF', 'glassS', 'glassB', 'glassR', 'ceramic', 'sash', 'gloss', 'headliner', 'dash', 'dashTrim', 'silver', 'door', 'cloth', 'seatSide', 'suede', 'carpet', 'leather', 'lens', 'tailRed', 'tailStop', 'tailAmber', 'tailClear', 'indicator', 'visor', 'grilleBar', 'paintDark', 'titanium', 'lampBlack', 'bayWhite', 'honeycomb', 'darkChrome', 'gap', 'decal', 'plate', 'atlasCard', 'reflector'];
 // lever positions seen from the driver's seat: [across, fore-aft]
 export const GATE = { 0: [0, 0], 1: [-1, -1], 2: [-1, 1], 3: [0, -1], 4: [0, 1], 5: [1, -1], 6: [1, 1], '-1': [1.75, 1] };
 
@@ -67,7 +67,7 @@ export class Car {
     const pc = PAINT[P.paint] || PAINT.black; for (const m of [M.paint, M.paintHood]) { m.color.set(pc.color); m.roughness = pc.roughness; m.metalness = pc.metalness; m.clearcoatRoughness = pc.coat; m.sheen = pc.sheen; m.envMapIntensity = pc.env; } M.paintDark.color.set(pc.dark); M.bayWhite.color.set(pc.bay); M.hoodUnder.color.set(pc.bay);
     this.hoodSkin.material = P.hood === 'oem' ? this.paintHood : M.carbon;
     this.slot('seat', P.seat, this.body, () => buildSeats(M, this.atlas, P.seat)); this.slot('rear', P.strip, this.body, () => buildRear(M, this.atlas, P.strip));
-    this.slot('steer', P.steer, this.rim, () => buildSteering(M, this.atlas, P.steer)); this.slot('knob', P.knob, this.lever, () => buildKnob(M, this.atlas, P.knob));
+    this.slot('steer', P.steer, this.rim, () => buildSteering(M, this.atlas, P.steer)); this.slot('knob', P.knob, this.lever, () => buildKnob(M, this.atlas, P.knob)); this.slot('audio', P.audio, this.body, () => buildAudio(M, this.atlas, P.audio));
     this.slot('bay', k('intake', 'header', 'base', 'boost', 'brace'), this.bayGroup, () => buildBay(M, this.atlas, build)); this.slot('under', k('exhaust', 'clutch', 'lsd', 'susp', 'arb'), this.underGroup, () => buildUnder(M, build));
     const wk = k('wheel', 'tyre'), bk = k('brake');
     this.wheels.forEach((w, i) => {

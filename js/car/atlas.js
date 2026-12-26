@@ -5,7 +5,7 @@ const SIZE = 1024;
 const R = {
   plateF: [0, 0, 512, 110], plateR: [0, 114, 512, 110], euroR: [0, 230, 420, 84], accord: [0, 320, 420, 64], cover: [0, 390, 512, 110],
   recaro: [0, 506, 256, 52], knob: [520, 0, 140, 140], audio: [520, 146, 500, 220], hvac: [520, 372, 500, 170], srs: [264, 506, 160, 40], ecu: [430, 506, 86, 40],
-  ebrake: [430, 550, 80, 80], plateFs: [0, 660, 440, 220], plateRs: [450, 660, 440, 220],
+  ebrake: [430, 550, 80, 80], plateFs: [0, 660, 440, 220], plateRs: [450, 660, 440, 220], screen: [0, 886, 248, 136],
 };
 const COND = '"Barlow Condensed", "Arial Narrow", "Helvetica Neue", Arial, sans-serif';
 
@@ -48,6 +48,14 @@ export function makeAtlas(plate = 'CL 7') {
       for (let i = 0; i < 6; i++) { g.fillStyle = '#26282b'; g.beginPath(); g.roundRect(80 + i * 58, 168, 50, 30, 5); g.fill(); word(String(i + 1), 105 + i * 58, 184, `600 20px ${COND}`, '#c4c7ca'); }
       for (const x of [48, 452]) { g.fillStyle = '#2d2f33'; g.beginPath(); g.arc(x, 60, 34, 0, 7); g.fill(); g.strokeStyle = '#8b8f94'; g.lineWidth = 3; g.stroke(); g.beginPath(); g.moveTo(x, 34); g.lineTo(x, 46); g.stroke(); }
       for (let i = 0; i < 4; i++) { g.fillStyle = '#26282b'; g.beginPath(); g.roundRect(108 + i * 72, 114, 64, 32, 5); g.fill(); } ['FM', 'AM', 'CD', 'SOUND'].forEach((s, i) => word(s, 140 + i * 72, 131, `600 18px ${COND}`, '#c4c7ca'));
+    });
+    // aftermarket screen: a map with the route in blue
+    at('screen', (w, h) => {
+      g.fillStyle = '#0f171c'; g.fillRect(0, 0, w, h); g.lineCap = g.lineJoin = 'round'; const way = (c, lw, p) => { g.strokeStyle = c; g.lineWidth = lw; g.beginPath(); p.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke(); };
+      g.fillStyle = '#16303a'; g.beginPath(); g.moveTo(176, 0); g.lineTo(248, 0); g.lineTo(248, 70); g.quadraticCurveTo(204, 56, 176, 0); g.fill();
+      for (const p of [[[34, 30], [248, 96]], [[96, 0], [70, 136]], [[34, 104], [150, 136]], [[186, 40], [160, 136]], [[34, 66], [120, 0]]]) way('#33424a', 5, p); way('#2aa6e8', 6, [[132, 136], [138, 92], [118, 60], [142, 28], [140, 0]]);
+      g.fillStyle = '#ffffff'; g.beginPath(); g.moveTo(135, 88); g.lineTo(144, 108); g.lineTo(135, 103); g.lineTo(126, 108); g.fill();
+      g.fillStyle = '#080b0d'; g.fillRect(0, 0, 30, h); for (let i = 0; i < 4; i++) { g.fillStyle = i ? '#4b565d' : '#2aa6e8'; g.beginPath(); g.roundRect(9, 18 + i * 28, 12, 12, 3); g.fill(); }
     });
     at('hvac', (w, h) => {
       g.fillStyle = '#1b1c1f'; g.fillRect(0, 0, w, h);
