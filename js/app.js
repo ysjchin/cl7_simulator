@@ -8,7 +8,7 @@ import { Controls, tilt } from './drive/controls.js';
 import { Coach, DRILLS } from './drive/coach.js';
 import { Hud } from './ui/hud.js';
 import { Garage } from './ui/garage.js';
-import { sitesPane, platePane, dynoPane, settingsPane, pausePane, gotPane, note } from './ui/panes.js';
+import { sitesPane, platePane, dynoPane, settingsPane, pausePane, gotPane, lampsPane, note } from './ui/panes.js';
 import { h, time } from './ui/dom.js';
 import { Vehicle } from './sim/vehicle.js';
 import { measure, onPaper } from './sim/bench.js';
@@ -26,29 +26,35 @@ const STILL = { on: false, crank: 0, u: 0, ctl: { steer: 0, hand: 1 } };        
 class Drive {
   constructor(app) {
     const st = app.st, S = st.set; this.app = app; this.world = app.stage.drive(S.site, { slope: S.site === 'lane' ? S.slope : 0, traffic: S.traffic }); app.stage.view = CAMS.includes(S.view) ? S.view : 'cabin';
-    this.s = new Session({ spec: app.stage.spec, world: this.world, site: S.site, mode: S.mode, steer: this.steer(S), sweep: app.sweep, odo: st.odo }); this.best = st.best[st.sheet] ||= {}; this.coach = new Coach(this.s, st.done, id => { app.save(); this.hud.pop('✓'); note(`練習完成：${DRILLS.find(d => d.id === id).name}`); });
-    this.hud = new Hud(this.s, this.coach, S, this.best, { menu: () => app.pause(), camera: () => this.camera(), sound: () => { S.sound = !S.sound; app.applySettings(); app.save(); } });
-    this.ctl = new Controls(this.s, S, { gear: (why, g) => { if (!why && S.mode !== 'auto') app.sound.event('clunk'); void g; }, menu: () => app.pause(), camera: () => this.camera(), start: why => { if (why === 'clutch') this.coach.say('warn', '踩低極子先', '入咗波，要踩盡極子先著到車。', 2.4); }, big: t => this.hud.pop(t), lane: d => this.s.shiftLane(d) });
-    this.root = h('main', { class: 'drive', 'data-mode': S.mode, 'data-site': S.site }, this.hud.over, this.hud.board, this.ctl.root); this.swipe(this.hud.over); this.fit(); this.slowT = 0;
+    this.s = new Session({ spec: app.stage.spec, world: this.world, site: S.site, mode: S.mode, steer: this.steer(S), sweep: app.sweep, odo: st.odo, lamps: this.world.sky.p.lights ? 2 : 0 }); this.best = st.best[st.sheet] ||= {}; this.coach = new Coach(this.s, st.done, id => { app.save(); this.hud.pop('✓'); note(`練習完成：${DRILLS.find(d => d.id === id).name}`); });
+    this.hud = new Hud(this.s, this.coach, S, this.best, { menu: () => app.pause(), camera: () => this.camera(), sound: () => { S.sound = !S.sound; app.applySettings(); app.save(); }, sw: (k, on) => this.sw(k, on), lamps: () => app.pause(lampsPane) });
+    this.ctl = new Controls(this.s, S, { gear: (why, g) => { if (!why && S.mode !== 'auto') app.sound.event('clunk'); void g; }, menu: () => app.pause(), camera: () => this.camera(), start: why => { if (why === 'clutch') this.coach.say('warn', '踩低極子先', '入咗波，要踩盡極子先著到車。', 2.4); }, big: t => this.hud.pop(t), lane: d => this.s.shiftLane(d), sw: (k, on) => this.sw(k, on) });
+    this.root = h('main', { class: 'drive', 'data-mode': S.mode, 'data-site': S.site, 'data-view': app.stage.view }, this.hud.over, this.hud.board, this.ctl.root); this.swipe(this.hud.over); this.fit(); this.slowT = 0;
+  }
+  // stalks and dashboard switches, from the screen or the keyboard
+  sw(k, on = true) {
+    const e = this.s.el; if (k === 'horn') { e.horn = on; return; } if (!on) return;
+    if (k === 'left' || k === 'right') { if (e.signal(k === 'left' ? -1 : 1)) this.coach.say('warn', '未開匙', '指揮燈要開咗匙先閃。死火燈就幾時都得。', 2.4); } else if (k === 'hazard') e.warn(); else if (k === 'lamps') e.lamps(); else if (k === 'high') { if (e.main()) note('高燈閃一閃。要長開，先開大燈。'); } else if (k === 'fog') e.mist(); else if (k === 'belt') e.toggle('belt');
   }
   steer(S) { return S.steerBy === 'auto' ? 'auto' : 'assist'; }
   slope(v) { this.world.setSlope?.(v); this.s.reset({ here: false, running: this.s.car.on }); this.coach.L = null; }
   restart() { this.s.reset({ here: false, running: this.s.mode !== 'manual' }); this.coach.L = this.coach.J = this.coach.msg = null; this.coach.trace.length = 0; }
-  camera() { const g = this.app.stage, S = this.app.st.set; g.view = CAMS[(CAMS.indexOf(g.view) + 1) % CAMS.length]; if (g.view !== 'orbit') S.view = g.view; g.eye.yaw = null; this.app.save(); note({ cabin: '車廂', hood: '車頭', chase: '車尾', orbit: '環繞，拖畫面轉角度' }[g.view]); }
+  camera() { const g = this.app.stage, S = this.app.st.set; g.view = CAMS[(CAMS.indexOf(g.view) + 1) % CAMS.length]; if (g.view !== 'orbit') S.view = g.view; g.eye.yaw = null; this.app.save(); this.root.dataset.view = g.view; note({ cabin: '車廂', dash: '錶板近鏡，撳錶板睇燈號', hood: '車頭', chase: '車尾', orbit: '環繞，拖畫面轉角度' }[g.view]); }
   // sideways on the picture changes lane, or turns the outside camera
-  swipe(el) { let p = null; const g = this.app.stage; el.addEventListener('pointerdown', e => { if (e.target !== el) return; p = [e.clientX, e.clientY, false]; el.setPointerCapture(e.pointerId); }); el.addEventListener('pointermove', e => { if (!p) return; const dx = e.clientX - p[0], dy = e.clientY - p[1]; if (g.view === 'orbit') { const o = g.free ||= { yaw: .6, pitch: .16, dist: 6.2 }; o.yaw -= dx * .008; o.pitch = Math.max(.02, Math.min(1.2, o.pitch + dy * .005)); p[0] = e.clientX; p[1] = e.clientY; } else if (!p[2] && Math.abs(dx) > 46) { p[2] = true; this.s.shiftLane(Math.sign(dx)); } }); for (const n of ['pointerup', 'pointercancel']) el.addEventListener(n, () => { p = null; }); }
+  swipe(el) { let p = null; const g = this.app.stage; el.addEventListener('pointerdown', e => { if (e.target !== el) return; p = [e.clientX, e.clientY, false]; el.setPointerCapture(e.pointerId); }); el.addEventListener('pointermove', e => { if (!p) return; const dx = e.clientX - p[0], dy = e.clientY - p[1]; if (g.view === 'orbit') { const o = g.free ||= { yaw: .6, pitch: .16, dist: 6.2 }; o.yaw -= dx * .008; o.pitch = Math.max(.02, Math.min(1.2, o.pitch + dy * .005)); p[0] = e.clientX; p[1] = e.clientY; } else if (!p[2] && Math.abs(dx) > 46) { p[2] = true; this.s.shiftLane(Math.sign(dx)); } }); el.addEventListener('pointerup', e => { if (p && !p[2] && g.view === 'dash' && e.clientY > el.getBoundingClientRect().top + el.clientHeight * .5) this.app.pause(lampsPane); }); for (const n of ['pointerup', 'pointercancel']) el.addEventListener(n, () => { p = null; }); }
   fit() { this.hud.showTrace = this.app.st.set.trace && this.s.mode === 'manual'; this.root.classList.toggle('notrace', !this.hud.showTrace); }
   settings() { const S = this.app.st.set; this.s.steer = this.steer(S); this.ctl.root.dataset.lever = S.lever; this.ctl.root.dataset.shift = S.shift; this.ctl.hint(); this.hud.sound(S.sound); this.fit(); }
   record(k, v, better = (a, b) => a < b) { const o = this.best[k]; if (o === undefined || better(v, o)) { this.best[k] = v; this.app.save(); return true; } return false; }
   frame(dt) {
     const { s, coach, app } = this, snd = app.sound; this.ctl.read(dt); s.update(dt);
     for (const e of s.events.splice(0)) {
+      if (e.type === 'switch') { if (app.st.set.chime || !['tick', 'tock', 'chime'].includes(e.k)) snd.event(e.k); continue; }
       coach.event(e); if (e.type === 'grind') snd.event('grind'); else if (e.type === 'hit' || e.type === 'crash') { snd.event('hit'); } else if (e.type === 'gear' && s.mode === 'auto') snd.event('click');
       else if (e.type === 't100' && s.site !== 'lane') { const n = this.record('t100', e.t); if (s.site !== 'highway') continue; coach.say('good', `0–100：${e.t.toFixed(2)} 秒`, n ? '新紀錄。' : `最快 ${this.best.t100.toFixed(2)} 秒。`, 3); } else if (e.type === 't400' && s.site === 'highway') { const n = this.record('t400', e.t); coach.say('good', `0–400：${e.t.toFixed(2)} 秒`, `尾速 ${e.v.toFixed(0)} km/h。${n ? '新紀錄。' : `最快 ${this.best.t400.toFixed(2)} 秒。`}`, 5); }
       else if (e.type === 'b100') { this.hud.b100 = e.d; const n = s.site === 'highway' && this.record('b100', e.d); coach.say('good', `100–0：${e.d.toFixed(1)} 米`, `用咗 ${e.t.toFixed(1)} 秒。${n ? '新紀錄。' : ''}`, 4); } else if (e.type === 'lap') { this.hud.lastLap = e.t; const old = this.best.lap, clean = !e.hits, n = clean && this.record('lap', e.t); if (n) this.best.splits = e.splits; coach.say('good', `圈速 ${time(e.t)}`, !clean ? `撞過 ${e.hits} 次欄，唔計紀錄。` : n ? (old ? `快咗 ${(old - e.t).toFixed(2)} 秒，新紀錄。` : '第一個紀錄。') : `差 ${(e.t - old).toFixed(2)} 秒。`, 6); }
       else if (e.type === 'split' && this.best.splits?.[e.n - 1]) { const d = e.t - this.best.splits[e.n - 1]; coach.say(d <= 0 ? 'good' : 'warn', `分段 ${e.n}`, `${d <= 0 ? '快' : '慢'} ${Math.abs(d).toFixed(2)} 秒。`, 3); }
     }
-    coach.update(dt); this.hud.update(dt); const g = app.stage, o = g.free; snd.frame(s.car, g.view, { scrape: s.scrape, ang: g.view === 'orbit' && o ? o.yaw : Math.PI }); g.frame(dt, s);
+    coach.update(dt); this.hud.update(dt); const g = app.stage, o = g.free; snd.frame(s.car, g.view, { scrape: s.scrape, ang: g.view === 'orbit' && o ? o.yaw : Math.PI, horn: s.el.horn }); g.frame(dt, s);
   }
   end() { this.ctl.destroy(); this.root.remove(); this.app.sound.hush(); }
 }
@@ -90,7 +96,9 @@ class App {
     // iOS only grants the motion sensor while the tap is still being handled, so ask before the slow part
     const ask = this.st.set.steerBy === 'tilt' && !tilt.on ? tilt.ask() : null; document.activeElement?.blur?.(); if (this.idle || this.priming) this.ignition(); this.dying = null; this.el.turnKey(0); this.el.ev.length = 0; this.sound.hush(); this.screen = 'drive'; this.paused = false; this.garage.root.remove(); document.body.dataset.screen = 'drive'; this.d = new Drive(this); document.body.append(this.d.root); this.resize(); this.sound.unlock(); this.awake(); this.last = performance.now(); ask?.then(ok => { if (!ok) { this.st.set.steerBy = 'auto'; this.d?.settings(); note('陀螺儀未允許，改咗用自動跟線。'); } });
   }
-  pause() { if (this.paused || this.screen !== 'drive') return; this.paused = true; this.d.ctl.paused = true; this.sound.hush(); this.slip = pausePane(this, this.d); }
+  pause(show = pausePane) { if (this.paused || this.screen !== 'drive') return; this.paused = true; this.d.ctl.paused = true; this.d.s.el.horn = false; this.sound.hush(); this.slip = show === lampsPane ? lampsPane(this, { from: this.d.s, onclose: () => this.resume() }) : pausePane(this, this.d); }
+  // the warning-light pane opened from a menu rather than from the dials
+  lamps() { this.sound.unlock(); return lampsPane(this, { from: this.d?.s }); }
   resume() { this.paused = false; if (this.d) this.d.ctl.paused = false; this.last = performance.now(); }
   toGarage() { if (this.d) { this.st.odo = this.el.base = this.d.s.el.odo; this.d.end(); this.d = null; this.save(); } tilt.stop(); this.lock?.release?.().catch(() => {}); this.lock = null; this.screen = 'garage'; this.paused = false; document.body.dataset.screen = 'garage'; document.body.append(this.garage.root); this.stage.garage(); this.home(); this.resize(); }
   async awake() { if (this.screen !== 'drive') return; try { this.lock = await navigator.wakeLock?.request('screen'); } catch { /* not allowed right now */ } }
@@ -106,7 +114,7 @@ class App {
     if (this.screen === 'drive') { if (this.paused || !this.d) return; this.d.frame(dt); this.stage.tune(ms); return; }
     if (this.priming > 0 && (this.priming -= dt) <= 0) this.crank(); const v = this.idle || this.dying, S = this.stage, el = this.el;
     if (v) { v.ctl.throttle += ((this.go ? .85 : 0) - v.ctl.throttle) * Math.min(1, dt * 14); for (let i = 0, n = Math.max(1, Math.round(dt * 1000)); i < n; i++) v.step(dt / n); v.events.length = 0; }
-    el.update(dt, v || STILL); for (const k of el.ev.splice(0)) this.sound.event(k); if (v || this.priming || this.sound.ev.length) { this.sound.frame(v || (this.off ||= new Vehicle(S.spec)), S.at === 'cabin' ? 'cabin' : 'orbit', { ang: Math.PI - Math.abs(S.orbit.yaw) }); this.wake(200); if (!this.idle && v && v.we < 1) { this.dying = null; this.sound.hush(); } }
+    el.update(dt, v || STILL); for (const k of el.ev.splice(0)) if (this.st.set.chime || !['tick', 'tock', 'chime'].includes(k)) this.sound.event(k); if (v || this.priming || this.sound.ev.length) { this.sound.frame(v || (this.off ||= new Vehicle(S.spec)), S.at === 'cabin' ? 'cabin' : 'orbit', { ang: Math.PI - Math.abs(S.orbit.yaw) }); this.wake(200); if (!this.idle && v && v.we < 1) { this.dying = null; this.sound.hush(); } }
     if (t < this.until || S.goal && !S.goal.cabin || S.car.open !== S.car.openTo) S.frame(dt, null, v, el);
   }
 }

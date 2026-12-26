@@ -25,7 +25,7 @@ export class Electrics {
   // every switch answers with '' or with the reason nothing happened
   signal(d) { if (this.key < 2) return 'key'; this.turn = this.turn === d ? 0 : d; if (!this.hazard) this.phase = 0; this.count = 0; this.armed = this.done = false; if (this.turn && !this.hazard) this.ev.push('tick'); return ''; }
   warn() { this.hazard = !this.hazard; if (this.hazard) { this.phase = 0; this.ev.push('tick'); } return ''; }
-  lamps(n) { this.beam = this.beam === n ? (n === 2 ? 1 : 0) : n; if (this.beam < 2) this.high = false; if (!this.beam) this.fog = false; this.ev.push('click'); return ''; }
+  lamps(n = (this.beam + 1) % 3) { this.beam = n; if (this.beam < 2) this.high = false; if (!this.beam) this.fog = false; this.ev.push('click'); return ''; }
   main() { this.ev.push('click'); if (this.beam < 2) { this.pass = .45; return 'pass'; } this.high = !this.high; return ''; }   // without headlamps: a flash to say hello
   mist() { this.fog = !this.fog; if (this.fog && !this.beam) this.beam = 1; this.ev.push('click'); return ''; }
   toggle(k) { this[k] = !this[k]; this.nag = 0; this.bell = 0; this.ev.push(k === 'belt' ? 'click' : 'clunk'); return ''; }

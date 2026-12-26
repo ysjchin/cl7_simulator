@@ -39,8 +39,8 @@ test('headlamp switch, main beam and fog lamps', () => {
   const e = new Electrics(), c = car({ on: true }); e.turnKey(2); run(e, c, 7); c.ctl.hand = 0;
   assert.equal(e.main(), 'pass'); run(e, c, .1); assert.ok(e.out.high, 'flash to pass'); run(e, c, 1); assert.ok(!e.out.high);
   e.lamps(2); run(e, c, .1); assert.ok(e.out.low && e.lit.small); e.main(); run(e, c, .1); assert.ok(e.out.high && e.lit.high);
-  e.lamps(2); run(e, c, .1); assert.deepEqual([e.beam, e.high, e.out.high, e.out.small], [1, false, false, true], 'back one step, main beam off'); e.lamps(1); assert.equal(e.beam, 0);
-  e.mist(); run(e, c, .1); assert.ok(e.out.fog && e.out.small, 'fog lamps bring the side lamps'); e.lamps(1); run(e, c, .1); assert.ok(!e.out.fog);
+  e.lamps(1); run(e, c, .1); assert.deepEqual([e.beam, e.high, e.out.high, e.out.small], [1, false, false, true], 'back one step, main beam off'); e.lamps(); e.lamps(); assert.equal(e.beam, 0, 'the switch goes round');
+  e.mist(); run(e, c, .1); assert.ok(e.out.fog && e.out.small, 'fog lamps bring the side lamps'); e.lamps(0); run(e, c, .1); assert.ok(!e.out.fog);
 });
 
 test('chimes: belt, open door on the move, lamps left on', () => {

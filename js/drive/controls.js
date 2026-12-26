@@ -3,6 +3,7 @@ import { h, press as tap, tick } from '../ui/dom.js';
 import { clamp } from '../sim/spec.js';
 
 const KEYS = { KeyW: 'g', ArrowUp: 'g', KeyS: 'b', ArrowDown: 'b', Space: 'b', KeyC: 'c', KeyA: 'l', ArrowLeft: 'l', KeyD: 'r', ArrowRight: 'r' };
+const SWITCH = { Comma: 'left', Period: 'right', KeyL: 'lamps', KeyK: 'high', KeyF: 'fog', KeyG: 'hazard', KeyB: 'horn' };
 const COL = [60, 150, 240, 330], TOP = 46, MID = 100, LOW = 154, GEARS = { 1: [0, -1], 2: [0, 1], 3: [1, -1], 4: [1, 1], 5: [2, -1], 6: [2, 1], '-1': [3, 1] };
 const ORDER = [-1, 0, 1, 2, 3, 4, 5, 6]; export const gearName = g => g === 0 ? 'N' : g < 0 ? 'R' : String(g);
 
@@ -21,7 +22,7 @@ export const tilt = {
 };
 
 export class Controls {
-  // hooks: gear(result, g), menu(), camera(), start(why)
+  // hooks: gear(result, g), menu(), camera(), start(why), sw(name, down)
   constructor(session, set, hooks = {}) {
     this.s = session; this.set = set; this.on = hooks; this.P = { c: this.pedal(), b: this.pedal(), g: this.pedal() }; this.slide = { id: null, x0: 0, v: 0 }; this.keys = {}; this.kx = 0; this.gpad = {}; this.knob = { x: COL[1], y: MID, path: [], drag: null, off: [0, 0], want: null, block: 0, fail: 0 };
     this.root = h('div', { class: 'ctl', 'data-mode': session.mode, 'data-shift': set.shift, 'data-lever': set.lever }); this.build(); this.kd = e => this.key(e, true); this.ku = e => this.key(e, false); addEventListener('keydown', this.kd); addEventListener('keyup', this.ku);
@@ -87,7 +88,7 @@ export class Controls {
 
   // ---- keys and controllers -------------------------------------------------------
   key(e, down) {
-    if (this.paused || e.target?.matches?.('input,textarea') || e.metaKey || e.ctrlKey) return; const k = KEYS[e.code]; if (k) { e.preventDefault(); this.keys[k] = down; if (this.P[k]) { this.P[k].key = down; this.P[k].kbd = true; } return; } if (!down || e.repeat) return;
+    if (this.paused || e.target?.matches?.('input,textarea') || e.metaKey || e.ctrlKey) return; const k = KEYS[e.code]; if (k) { e.preventDefault(); this.keys[k] = down; if (this.P[k]) { this.P[k].key = down; this.P[k].kbd = true; } return; } const w = SWITCH[e.code]; if (w && !e.repeat && (down || w === 'horn')) { this.on.sw?.(w, down); return; } if (!down || e.repeat) return;
     const manual = this.s.mode === 'manual', n = /^(?:Digit|Numpad)([0-6])$/.exec(e.code); if (n && manual) this.ask(+n[1]); else if (e.code === 'KeyN' && manual) this.ask(0); else if (e.code === 'KeyR' && manual) this.ask(-1); else if (e.code === 'KeyE') manual ? this.seq(1) : this.paddle(1); else if (e.code === 'KeyQ') manual ? this.seq(-1) : this.paddle(-1);
     else if (e.code === 'KeyH') this.hand(!this.s.input.hand); else if (e.code === 'Enter') { e.preventDefault(); this.on.start?.(this.s.start()); } else if (e.code === 'KeyV') this.on.camera?.(); else if (e.code === 'Escape') this.on.menu?.();
   }
@@ -109,6 +110,6 @@ export class Controls {
     } else s.lever = null;
     for (const k of ['c', 'b', 'g']) { const p = this.P[k]; if (!p.el) continue; const q = Math.round(p.v * 100); if (q !== p.shown) { p.shown = q; p.face.style.transform = `translateY(${(p.v * 122).toFixed(1)}%)`; p.el.setAttribute('aria-valuenow', q); const e = s.car.bite(p.v), t = k === 'c' ? (e >= 1 ? '' : e <= 0 ? '分離' : `${Math.round(e * 100)}%`) : q ? `${q}%` : ''; if (t !== p.word) { p.word = t; p.out.textContent = t; } if (k === 'c') p.el.classList.toggle('in', e > 0 && e < 1); } }
     if (this.wheelEl) this.wheelEl.style.transform = `rotate(${(s.car.ctl.steer * 260).toFixed(1)}deg)`; if (this.drn) { const g = Math.sign(s.car.gear); if (g !== this.dg) { this.dg = g; for (const b of this.drn.children) b.setAttribute('aria-pressed', String(+b.dataset.g === g)); } }
-    const on = s.car.on || s.car.crank > 0; if (on !== this.wasOn) { this.wasOn = on; this.startB.textContent = on ? '熄匙' : '著車'; this.startB.classList.toggle('on', on); } const hb = !!I.hand; if (hb !== this.wasH) { this.wasH = hb; this.handB.setAttribute('aria-pressed', String(hb)); }
+    const on = s.car.on || s.car.crank > 0 || s.cranking > 0; if (on !== this.wasOn) { this.wasOn = on; this.startB.textContent = on ? '熄匙' : '著車'; this.startB.classList.toggle('on', on); } const hb = !!I.hand; if (hb !== this.wasH) { this.wasH = hb; this.handB.setAttribute('aria-pressed', String(hb)); }
   }
 }

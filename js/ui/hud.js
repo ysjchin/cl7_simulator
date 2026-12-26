@@ -1,11 +1,14 @@
 // What you read while driving: a rev strip in the colours of the CL7 cluster, speed, gear, the coach and the clock.
-import { h, press as tap, num, time, fitCanvas } from './dom.js';
+import { h, press as tap, num, time, fitCanvas, symbol } from './dom.js';
+import { LAMPS, HUE } from '../data/lamps.js';
 import { gearName } from '../drive/controls.js';
 import { DRILLS } from '../drive/coach.js';
 
 const F = '"Barlow Condensed", sans-serif';
+// the switches a driver reaches without looking: [name, symbol, label]
+const SW = [['lamps', 'small', '熄燈'], ['high', 'high', '高燈'], ['fog', 'fog', '霧燈'], ['hazard', 'hazard', '死火燈'], ['horn', 'horn', '響安'], ['belt', 'belt', '安全帶']];
 export class Hud {
-  // hooks: menu(), camera(), sound()
+  // hooks: menu(), camera(), sound(), sw(name, down), lamps()
   constructor(session, coach, set, best, hooks) {
     this.s = session; this.c = coach; this.set = set; this.best = best; this.txt = {}; this.r = 0;
     this.tach = h('canvas', { class: 'tach', role: 'img', 'aria-label': '轉數錶' }); this.kmh = h('b', {}, '0'); this.gearEl = h('div', { class: 'gearno', 'aria-label': '波檔' }, 'N');
@@ -14,7 +17,17 @@ export class Hud {
     this.clock = h('div', { class: 'clock' }); this.trace = h('canvas', { class: 'trace', 'aria-hidden': 'true' }); this.big = h('div', { class: 'big', 'aria-hidden': 'true' }); this.warn = h('div', { class: 'bend', 'aria-hidden': 'true' }, h('i'), h('b'), h('small', {}, 'km/h'));
     const ic = d => h('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true', html: d }); this.sndB = tap(h('button', { class: 'ib', 'aria-label': '聲音' }), hooks.sound); this.ic = ic;
     this.top = h('div', { class: 'top' }, tap(h('button', { class: 'ib', 'aria-label': '暫停' }, ic('<path d="M8 5v14M16 5v14"/>')), hooks.menu), tap(h('button', { class: 'ib', 'aria-label': '轉鏡頭' }, ic('<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.4"/>')), hooks.camera), this.sndB);
-    this.over = h('div', { class: 'over' }, this.top, this.clock, this.warn, this.big, this.trace); this.sound(set.sound); this.board = h('div', { class: 'hud' }, this.strip, this.coach); this.clockKind();
+    this.turn = [['left', '左指揮燈'], ['right', '右指揮燈']].map(([k, n]) => tap(h('button', { class: `turn ${k}`, 'aria-label': n, 'aria-pressed': 'false' }, symbol(k)), () => hooks.sw(k, true))); this.lampB = tap(h('button', { class: 'lit', hidden: true }), hooks.lamps);
+    this.over = h('div', { class: 'over' }, this.trace, this.top, this.clock, h('div', { class: 'mid' }, this.lampB, this.warn), this.big, ...this.turn); this.sound(set.sound);
+    this.sw = {}; this.tray = h('div', { class: 'tray', role: 'group', 'aria-label': '開關掣' }, SW.map(([k, i, t]) => { const l = h('span', {}, t), b = this.sw[k] = h('button', { 'data-k': k, 'aria-pressed': 'false' }, symbol(i), l); b.label = l; tap(b, () => hooks.sw(k, true)); if (k === 'horn') for (const n of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(n, () => hooks.sw(k, false)); return b; }));
+    this.trayB = tap(h('button', { class: 'trayb', 'aria-expanded': 'false', 'aria-label': '開關掣' }, symbol('low')), () => this.openTray(!this.tray.dataset.open)); this.line2 = h('div', { class: 'line2' }, this.coach, this.tray, this.trayB); this.board = h('div', { class: 'hud' }, this.strip, this.line2); this.clockKind();
+  }
+  openTray(on) { if (on) this.tray.dataset.open = 1; else delete this.tray.dataset.open; this.line2.dataset.open = on ? 1 : 0; this.trayB.setAttribute('aria-expanded', String(!!on)); this.trayB.replaceChildren(on ? this.ic('<path d="M6 6l12 12M18 6 6 18"/>') : symbol('low')); }
+  // buttons and warning lights follow the electrics, not the finger
+  lights() {
+    const e = this.s.el, L = e.lit, k = [e.beam, e.high ? 1 : 0, e.fog ? 1 : 0, e.hazard ? 1 : 0, e.horn ? 1 : 0, e.belt ? 1 : 0, e.turn, L.left ? 1 : 0, L.right ? 1 : 0].join(); if (k !== this.swk) { const w = this.sw, set = (b, on, lit = on) => { b.setAttribute('aria-pressed', String(!!on)); b.dataset.lit = lit ? 1 : 0; }; this.swk = k;
+      set(w.lamps, e.beam); if (this.beam !== e.beam) { this.beam = e.beam; w.lamps.label.textContent = ['熄燈', '細燈', '大燈'][e.beam]; w.lamps.firstChild.replaceWith(symbol(e.beam > 1 ? 'low' : 'small')); } set(w.high, e.high); set(w.fog, e.fog); set(w.hazard, e.hazard, e.hazard && L.left); set(w.horn, e.horn); set(w.belt, !e.belt); w.belt.label.textContent = e.belt ? '安全帶' : '未扣帶'; set(this.turn[0], e.turn < 0 || e.hazard, L.left); set(this.turn[1], e.turn > 0 || e.hazard, L.right); }
+    const on = LAMPS.filter(l => L[l.id] && l.id !== 'left' && l.id !== 'right'), q = on.map(l => l.id).join(); if (q !== this.lq) { this.lq = q; this.lampB.hidden = !q; this.lampB.setAttribute('aria-label', `錶板燈號：${on.map(l => l.name).join('、')}`); this.lampB.replaceChildren(...on.map(l => h('i', { style: { '--c': HUE[l.hue] } }, symbol(l.id)))); }
   }
   sound(on) { this.sndB.replaceChildren(this.ic(on ? '<path d="M4 10v4h4l5 4V6L8 10z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/>' : '<path d="M4 10v4h4l5 4V6L8 10z"/><path d="m16.5 9.500 5 5m0-5-5 5"/>')); this.sndB.setAttribute('aria-pressed', String(on)); }
   put(el, key, v) { if (this.txt[key] !== v) { this.txt[key] = v; el.textContent = v; } }
@@ -47,7 +60,7 @@ export class Hud {
     for (const [k, col, w, m] of [[3, '#ffb020', 1.5, 1], [2, '#56d6f5', 1.75, 1], [1, '#3ddc7a', 1.75, max], [0, '#ffffff', 1.75, max]]) { g.strokeStyle = col; g.lineWidth = w * d; g.beginPath(); let pen = false; for (let i = 0; i < T.length; i++) { const v = T[i][k]; if (v === null) { pen = false; continue; } const y = Y(Math.min(1, v / m)); if (pen) g.lineTo(X(i), y); else { g.moveTo(X(i), y); pen = true; } } g.stroke(); }
   }
   update(dt) {
-    const s = this.s, c = s.car; this.draw(); this.put(this.kmh, 'kmh', String(Math.round(Math.abs(c.kmh)))); const g = s.mode === 'auto' && c.gear > 0 ? `D${c.gear}` : gearName(c.gear); this.put(this.gearEl, 'g', g); const lit = c.vtecOn ? 'v' : c.cut ? 'c' : ''; if (lit !== this.lit) { this.lit = lit; this.gearEl.dataset.lit = lit; }
+    const s = this.s, c = s.car; this.draw(); this.lights(); this.put(this.kmh, 'kmh', String(Math.round(Math.abs(c.kmh)))); const g = s.mode === 'auto' && c.gear > 0 ? `D${c.gear}` : gearName(c.gear); this.put(this.gearEl, 'g', g); const lit = c.vtecOn ? 'v' : c.cut ? 'c' : ''; if (lit !== this.lit) { this.lit = lit; this.gearEl.dataset.lit = lit; }
     this.r += dt; if (this.r > .1) { this.r = 0; const q = this.set.coach ? this.c.line() : this.c.msg && s.t < this.c.msg.until ? this.c.msg : null; this.put(this.ct, 'ct', q ? q.title : ''); this.put(this.cx, 'cx', q ? q.text : ''); const k = q?.cls || ''; if (k !== this.cl) { this.cl = k; this.coach.dataset.cls = k; } this.clocks(); this.bend(); if (this.showTrace) this.graph(); }
   }
   // advice for the next bend on the mountain road

@@ -54,6 +54,15 @@ export function lcdArt(g, W, H, odo, trip) {
   let x = 22; for (const ch of String(odo).padStart(6, '0').slice(-6)) x = fig(ch, x); g.fillStyle = RED; g.font = `700 12px ${SANS}`; g.textAlign = 'center'; g.fillText('TRIP', 171, 16); g.fillText('A', 171, 29); const t = trip.padStart(5, ' '); x = 194; for (const ch of t) x = fig(ch, x); g.restore();
 }
 
+// the same meter laid flat for the screen: everything that moves or lights up, drawn over faceArt
+export function liveArt(g, W, { rpm = 0, kmh = 0, odo = 0, trip = 0, dial, lit }) {
+  const z = W / CL.px, w = dial.sweep, mix = ([a, b], t) => a + (b - a) * Math.max(0, Math.min(1.03, t)); g.save(); g.clearRect(0, 0, W, CL.py * z); g.scale(z, z); g.fillStyle = `rgba(6,3,3,${Math.max(0, 1 - dial.glow).toFixed(3)})`; g.fillRect(0, 0, CL.px, CL.py);
+  const pic = liveArt.lcd ||= Object.assign(document.createElement('canvas'), { width: 580, height: 72 }); lcdArt(pic.getContext('2d'), 580, 72, Math.floor(odo), (Math.floor(trip * 10) / 10 % 1000).toFixed(1)); g.globalAlpha = dial.glow > .6 ? 1 : .2; g.drawImage(pic, LCD.c[0] - LCD.w / 2, LCD.c[1] - LCD.h / 2, LCD.w, LCD.h); g.globalAlpha = 1;
+  for (const l of LAMPS) if (lit[l.id]) drawIcon(g, l.id, ...l.at, l.size || 42, HUE[l.hue], 16 * z);
+  g.lineCap = 'round'; for (const [[x, y], len, a] of [[TA.c, 156, TA.a0 + Math.min(TACH_MAX, Math.max(rpm, w * 9000)) * TA.per], [SP.c, 250, SP.a0 + Math.min(SPEED_MAX + 4, Math.max(Math.abs(kmh), w * 180)) * SP.per], [FU.p, 102, mix(FU.a, Math.max(dial.fuel, w))], [TE.p, 102, mix(TE.a, Math.max(dial.temp, w) - .05)]]) { g.save(); g.globalAlpha = Math.min(1, dial.glow + .1); g.translate(x, y); g.rotate(a * RAD); g.beginPath(); g.moveTo(2, 0); g.lineTo(len, 0); g.shadowColor = HOT; g.shadowBlur = 14 * z; g.strokeStyle = '#ff5a4c'; g.lineWidth = 9; g.stroke(); g.shadowBlur = 0; g.strokeStyle = '#ffc7bb'; g.lineWidth = 2.4; g.stroke(); g.restore(); }
+  g.restore();
+}
+
 export function buildCluster() {
   const grp = new THREE.Group(), clampTex = t => { t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; return t; }, k = CL.w / CL.px, W = CL.px + 2 * EDGE[0], H = CL.py + 2 * EDGE[1], tex = clampTex(canvasTex(W, H, g => faceArt(g, W, EDGE))), at = ([x, y]) => [(x / CL.px - .5) * CL.w, (.5 - y / CL.py) * CL.h];
   const basic = o => new THREE.MeshBasicMaterial({ toneMapped: false, ...o }), light = { transparent: true, blending: THREE.AdditiveBlending, depthWrite: false };

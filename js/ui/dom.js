@@ -1,4 +1,6 @@
 // Tiny DOM helpers.
+import { ICON } from '../data/lamps.js';
+
 export function h(tag, props = {}, ...kids) {
   const e = tag === 'svg' || tag.startsWith('svg:') ? document.createElementNS('http://www.w3.org/2000/svg', tag.replace('svg:', '')) : document.createElement(tag);
   for (const [k, v] of Object.entries(props || {})) {
@@ -7,6 +9,8 @@ export function h(tag, props = {}, ...kids) {
   }
   for (const c of kids.flat(3)) if (c !== null && c !== undefined && c !== false) e.append(c.nodeType ? c : document.createTextNode(c)); return e;
 }
+// a warning-light symbol that takes the colour of the text around it
+export const symbol = id => { const i = ICON[id]; return h('svg', { class: 'sym', viewBox: '0 0 24 24', 'aria-hidden': 'true', html: `${i.s ? `<path class="s" d="${i.s}"/>` : ''}${i.f ? `<path class="f" d="${i.f}"/>` : ''}${i.t ? `<text x="12" y="14.300">${i.t}</text>` : ''}` }); };
 // an ordinary button. It waits for the finger to lift, so a list can be scrolled by its buttons, and iOS
 // only counts a finished tap as permission for sound, sharing and motion
 export function tap(el, fn) { el.addEventListener('click', fn); return el; }

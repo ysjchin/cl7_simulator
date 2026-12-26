@@ -45,7 +45,7 @@ export class Garage {
     const now = presetOf(this.build); return [h('p', { class: 'hint' }, '揀一套做起步，再逐樣改。三張單各存一套，隨時對比。'), ...PRESETS.map(p => { const f = onPaper(presetBuild(p.id)); return h('button', { class: 'opt set', role: 'radio', 'aria-checked': String(p.id === now), 'data-set': p.id }, h('i', { class: 'tick' }), h('span', { class: 'on' }, p.name, h('small', {}, p.note || '')), h('span', { class: 'dv' }, h('b', {}, `${num(f.ps)} PS`), h('small', {}, `${num(f.kg)} kg`))); })];
   }
   parts() {
-    const b = this.build, out = []; if (this.tab === 'body') out.push(h('div', { class: 'row' }, h('button', { class: 'head', 'data-plate': 1 }, h('span', { class: 'pn' }, '車牌'), h('span', { class: 'ov' }, b.plate)))); for (const p of PARTS.filter(p => p.group === this.tab)) {
+    const b = this.build, out = []; if (this.tab === 'body') out.push(h('div', { class: 'row' }, h('button', { class: 'head', 'data-plate': 1 }, h('span', { class: 'pn' }, '車牌'), h('span', { class: 'ov' }, b.plate)))); if (this.tab === 'cabin') out.push(h('div', { class: 'row' }, h('button', { class: 'head', 'data-lamps': 1 }, h('span', { class: 'pn' }, '錶板燈號'), h('span', { class: 'ov oem' }, '每盞燈講乜')))); for (const p of PARTS.filter(p => p.group === this.tab)) {
       const o = optionOf(b, p.id), open = this.row === p.id, k = `o-${p.id}`; out.push(h('div', { class: `row${open ? ' open' : ''}` }, h('button', { class: 'head', 'aria-expanded': String(open), 'aria-controls': k, 'data-row': p.id }, h('span', { class: 'pn' }, p.name), h('span', { class: `ov${o === p.options[0] ? ' oem' : ''}` }, o.c ? h('i', { class: 'sw', style: { '--c': o.c } }) : null, o.name)), open ? h('div', { class: 'opts', role: 'radiogroup', 'aria-label': p.name, id: k }, this.options(p, o)) : null));
       for (const t of TUNE.filter(t => t.needs[0] === p.id && b.parts[p.id] === t.needs[1])) out.push(this.tune(t));
     } return out;
@@ -57,7 +57,7 @@ export class Garage {
   tune(t) { const v = this.build.tune[t.id], show = x => `${num(x, t.step < 1 ? 2 : 0)} ${t.unit}`; return h('label', { class: 'tune' }, h('span', {}, t.name), h('input', { type: 'range', min: t.min, max: t.max, step: t.step, value: v, 'data-tune': t.id }), h('output', {}, show(v))); }
   slide(e) { const id = e.target.dataset?.tune; if (!id) return; const t = TUNE.find(t => t.id === id), v = +e.target.value, b = this.build; b.tune[id] = v; e.target.nextSibling.textContent = `${num(v, t.step < 1 ? 2 : 0)} ${t.unit}`; this.app.change(b); if (id !== 'vtec' && id !== 'limiter' && this.app.stage.car.xrayOn) this.view('side'); }
   click(e) {
-    const el = e.target.closest('button'); if (!el) return; const d = el.dataset, b = this.build; if (d.plate) return this.app.pane('plate');
+    const el = e.target.closest('button'); if (!el) return; const d = el.dataset, b = this.build; if (d.plate) return this.app.pane('plate'); if (d.lamps) return this.app.lamps();
     if (d.set) { const n = presetBuild(d.set, b.plate); n.plateStyle = b.plateStyle; n.parts.paint = b.parts.paint; this.app.change(n); this.view('home'); this.draw(); }
     else if (d.row) { this.row = this.row === d.row ? null : d.row; this.draw(); if (this.row) { this.view(PARTS.find(p => p.id === d.row).view); this.list.querySelector('.row.open')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } }
     else if (d.opt) { b.parts[d.part] = d.opt; this.app.change(b); this.draw(); }
