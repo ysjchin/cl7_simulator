@@ -115,7 +115,7 @@ npm start
 | `js/world` | 車房、三條路、天空、夜晚嘅燈光 |
 | `js/drive` | 踏板、波棍、教練、其他車、鎖匙同電器 |
 | `js/ui`、`css` | 工作單、儀錶、馬力機圖表 |
-| `js/audio` | 即時合成嘅引擎聲 |
+| `js/audio` | 即時合成嘅引擎聲同跣呔聲 |
 
 ```bash
 npm test
@@ -130,6 +130,7 @@ npm run precache
 ## 鳴謝同授權
 
 - 車房同街邊十三件道具嚟自 [NVIDIA SimReady Assets](https://huggingface.co/datasets/nvidia/simready-assets)，[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。改動：減面、貼圖轉做頂點顏色、合併成 `assets/props.txt`。用咗嘅資產：`equipment_rolling_tool_chest_cabinet_combo_d01`、`furniture_workbench_standard_d01`、`serviceTool_engine_crane_a01`、`storage_tire_rack_a01`、`testingTool_wheel_balancing_machine_a01`、`tireTool_tire_changer_a01`、`vehicleSupport_floor_jack_a01`、`vehicleSupport_jack_stand_b01`、`tools_fireExtinguisher_powder_a01`、`tools_jerryCan_c01`、`drum_steel_a01`、`construction_trafficCone_29inch_a01`、`vehicle_scooter_white_a01`。
+- 跣呔聲係即時計出嚟，冇用錄音。音高、泛音同起伏對照兩段真實錄音嘅量度結果嚟較：[audible-edge](https://opengameart.org/content/car-tire-squeal-skid-loop) 同 [Mike Koenig](https://opengameart.org/content/car-tire-skid-squealing)（兩段都係 CC BY 3.0）。
 - [three.js](https://threejs.org/)，MIT（`vendor/three/LICENSE`）。
 - [Barlow Condensed](https://github.com/jpt/barlow)，SIL Open Font License（`vendor/fonts/OFL.txt`）。
 
