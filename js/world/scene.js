@@ -20,9 +20,9 @@ export function makeWorld(renderer, scene, id, opt = {}) {
     query(x, z, hint) { const o = site.road.locate(x, z, hint, out); return o; },
     update(o) {
       sky.dome.position.copy(o.cam.position); sun.target.position.set(o.x, o.y, o.z); sun.position.copy(sun.target.position).addScaledVector(sky.sun, 20); site.update?.(o);
-      if (post) { const q = site.lampAt(o.s.at.s); post.position.set(q.x, q.y - .15, q.z); post.intensity = 30 * smooth(18, 5, Math.abs(q.ds)); } site.studs?.aim(o.x, o.y, o.z, o.s.car.yaw, o.s.el.out);
+      if (post) { const q = site.lampAt(o.s.at.s); post.position.set(q.x, q.y - .15, q.z); post.intensity = 30 * Math.max(1, (q.y - o.y) / 7.6) ** 1.5 * smooth(18, 5, Math.abs(q.ds)); } site.studs?.aim(o.x, o.y, o.z, o.s.car.yaw, o.s.el.out);
     },
-    dispose() { scene.remove(root); root.traverse(q => { q.geometry?.dispose(); for (const m of [q.material].flat()) if (m) { m.map?.dispose(); m.dispose(); } }); sky.dispose(); scene.environment = null; scene.fog = null; sun.shadow.map?.dispose(); },
+    dispose() { scene.remove(root); root.traverse(q => { q.geometry?.dispose(); for (const m of [q.material].flat()) if (m) { for (const k of ['map', 'emissiveMap', 'alphaMap']) m[k]?.dispose(); m.dispose(); } }); sky.dispose(); scene.environment = null; scene.fog = null; sun.shadow.map?.dispose(); },
   };
   return w;
 }
