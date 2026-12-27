@@ -50,8 +50,8 @@ npm start
 | 場地 | 玩咩 |
 | --- | --- |
 | 訓練斜路 | 練極子，斜度可以揀平路、5%、10%、18% |
-| 高速公路 | 計 0–100、0–400、100–0，可以開關其他車 |
-| 山路 | 封閉山道，計圈速同分段，有入彎提示 |
+| 高速公路 | 照九號幹線（新界環迴公路）嘅真實路線同高低，70.8 km 一圈。可以揀起點，計 0–100、0–400、100–0，可以開關其他車 |
+| 山路 | 照荃錦公路嘅真實路線同高低，11.4 km，最高 478 m，兩個方向都行得，計時間同分段，有入彎提示 |
 
 夜晚嗰陣大燈係真係照路：近燈右邊有明暗線，左邊抬高少少；高燈照得遠啲，但前面有車教練會叫你收返。貓眼石淨係車燈照到先會着。
 
@@ -129,6 +129,8 @@ npm run precache
 
 ## 鳴謝同授權
 
+- 兩條路嘅走線、橋、隧道同樓宇：© [OpenStreetMap 貢獻者](https://www.openstreetmap.org/copyright)，ODbL。
+- 地形高低：香港特別行政區政府地政總署 [5 米數碼地形模型](https://data.gov.hk/en-data/dataset/hk-landsd-openmap-5m-grid-dtm)。
 - 車房同街邊十三件道具嚟自 [NVIDIA SimReady Assets](https://huggingface.co/datasets/nvidia/simready-assets)，[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。改動：減面、貼圖轉做頂點顏色、合併成 `assets/props.txt`。用咗嘅資產：`equipment_rolling_tool_chest_cabinet_combo_d01`、`furniture_workbench_standard_d01`、`serviceTool_engine_crane_a01`、`storage_tire_rack_a01`、`testingTool_wheel_balancing_machine_a01`、`tireTool_tire_changer_a01`、`vehicleSupport_floor_jack_a01`、`vehicleSupport_jack_stand_b01`、`tools_fireExtinguisher_powder_a01`、`tools_jerryCan_c01`、`drum_steel_a01`、`construction_trafficCone_29inch_a01`、`vehicle_scooter_white_a01`。
 - 跣呔聲係即時計出嚟，冇用錄音。音高、泛音同起伏對照兩段真實錄音嘅量度結果嚟較：[audible-edge](https://opengameart.org/content/car-tire-squeal-skid-loop) 同 [Mike Koenig](https://opengameart.org/content/car-tire-skid-squealing)（兩段都係 CC BY 3.0）。
 - [three.js](https://threejs.org/)，MIT（`vendor/three/LICENSE`）。

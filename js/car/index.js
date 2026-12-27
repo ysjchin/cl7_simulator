@@ -5,7 +5,7 @@ import { Shop } from './surface.js';
 import { buildBody } from './body.js';
 import { makeMaterials, canvasTex, PAINT, LIGHT } from './materials.js';
 import { makeAtlas } from './atlas.js';
-import { buildDetails, buildPlates } from './details.js';
+import { buildDetails, buildBadges, buildPlates } from './details.js';
 import { LIP, SKIRT, REARLIP, WING, TIPS, HOOD } from './aero.js';
 import { buildWheel, buildBrake } from './wheels.js';
 import { buildCabin, buildSteering, buildIgnition, buildAudio, buildKnob, buildSeats, buildRear, WHEEL, LEVER, CLUSTER, EYE } from './cabin.js';
@@ -19,13 +19,13 @@ export { EYE };
 let haloT = null; const haloTex = () => haloT ||= canvasTex(128, 128, g => { const r = g.createRadialGradient(64, 64, 0, 64, 64, 64); r.addColorStop(0, 'rgba(255,255,255,.95)'); r.addColorStop(.08, 'rgba(255,255,255,.55)'); r.addColorStop(.25, 'rgba(255,255,255,.16)'); r.addColorStop(.6, 'rgba(255,255,255,.035)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 128, 128); });
 const PIVOT = .32;                                                        // height the body rolls about
 const CABIN = ['dash', 'door', 'leather', 'suede', 'cloth', 'seatSide', 'carpet', 'headliner', 'dashTrim', 'silver'];
-const SEE_THROUGH = ['paint', 'paintHood', 'carbon', 'hoodUnder', 'black', 'liner', 'glassF', 'glassS', 'glassB', 'glassR', 'ceramic', 'sash', 'gloss', 'headliner', 'dash', 'dashTrim', 'silver', 'door', 'cloth', 'seatSide', 'suede', 'carpet', 'leather', 'lens', 'tailRed', 'tailStop', 'tailAmberL', 'tailAmberR', 'tailClear', 'indicatorL', 'indicatorR', 'visor', 'grilleBar', 'paintDark', 'titanium', 'lampBlack', 'bayWhite', 'honeycomb', 'darkChrome', 'gap', 'decal', 'plate', 'atlasCard', 'reflector'];
+const SEE_THROUGH = ['paint', 'paintHood', 'carbon', 'hoodUnder', 'black', 'liner', 'glassF', 'glassS', 'glassB', 'glassR', 'ceramic', 'sash', 'gloss', 'headliner', 'dash', 'dashTrim', 'silver', 'door', 'cloth', 'seatSide', 'suede', 'carpet', 'leather', 'lens', 'tailRed', 'tailStop', 'tailAmberL', 'tailAmberR', 'tailClear', 'indicatorL', 'indicatorR', 'turnL', 'turnR', 'posPanel', 'visor', 'grilleBar', 'paintDark', 'titanium', 'lampBlack', 'bayWhite', 'honeycomb', 'darkChrome', 'gap', 'decal', 'plate', 'plateLit', 'atlasCard', 'reflector', 'badge', 'badgeBack', 'reflex'];
 // lever positions seen from the driver's seat: [across, fore-aft]
 const PARKED = { key: 0, dial: { glow: .3, sweep: 0, fuel: 0, temp: 0 }, lit: {}, odo: 0, km: 0 };                // nobody in the car
 export const GATE = { 0: [0, 0], 1: [-1, -1], 2: [-1, 1], 3: [0, -1], 4: [0, 1], 5: [1, -1], 6: [1, 1], '-1': [1.75, 1] };
 
 // where light spills from a lamp: [lamp switch, x, y, z, size, colour]; x is mirrored unless the switch has a side
-const HALO = [['low', .654, .655, -.70, 1.5, '#fff0d0'], ['high', .530, .641, -.75, 1.7, '#fff4e0'], ['fog', .613, .384, -.83, .55, '#fff0d0'], ['turn', .735, .680, -.62, .75, '#ff8a14'], ['turn', .680, .849, 3.51, .62, '#ff7a10'], ['small', .531, .853, 3.57, .42, '#ff1a10'], ['brake', .500, .853, 3.58, .95, '#ff1a10'], ['reverse', .322, .845, 3.60, .6, '#ffffff'], ['turn', .905, .985, .655, .32, '#ff8a14']];
+const HALO = [['low', .654, .655, -.70, 1.5, '#fff0d0'], ['high', .530, .641, -.75, 1.7, '#fff4e0'], ['fog', .613, .384, -.83, .55, '#fff0d0'], ['small', .738, .680, -.60, .55, '#ff9a4a'], ['turn', .612, .661, -.76, .75, '#ff8a14'], ['turn', .680, .849, 3.51, .62, '#ff7a10'], ['small', .531, .853, 3.57, .42, '#ff1a10'], ['brake', .500, .853, 3.58, .95, '#ff1a10'], ['reverse', .322, .845, 3.60, .6, '#ffffff'], ['turn', .905, .985, .655, .32, '#ff8a14']];
 
 export class Car {
   constructor(build) {
@@ -69,8 +69,10 @@ export class Car {
     this.build = build; if (spec) this.spec = spec;
     const on = (id, table, parent, ...a) => this.slot(id, P[id], parent, () => this.shopGroup(s => table[P[id]](s, ...a)));
     on('lip', LIP, this.body, this.probe); on('skirt', SKIRT, this.body, this.probe); on('rearlip', REARLIP, this.body, this.probe);
-    this.low.front.visible = P.lip !== 'kit'; this.low.rear.visible = P.rearlip !== 'kit'; this.low.visor.visible = P.visor === 'smoke';
-    on('wing', WING, this.body, this.probe, this.bootAt); this.slot('exhaust', k('exhaust', 'rearlip'), this.body, () => this.shopGroup(s => TIPS[P.exhaust](s, P.rearlip === 'kit')));
+    this.low.front.visible = P.lip !== 'kit'; this.low.rear.visible = P.rearlip !== 'kit' && P.rearlip !== 'arch'; this.low.visor.visible = P.visor === 'smoke';
+    on('wing', WING, this.body, this.probe, this.bootAt); this.slot('exhaust', k('exhaust', 'rearlip'), this.body, () => this.shopGroup(s => TIPS[P.exhaust](s, P.rearlip)));
+    for (const h of this.halo) if (h.userData.k === 'fog') { const p = P.lip === 'kit' ? [.613, .384, -.83] : [.499, .406, -.89]; h.position.set(Math.sign(h.position.x) * p[0], p[1], p[2]); }
+    this.slot('badges', P.badge === 'accord' ? 'accord' : 'euroR', this.body, () => this.shopGroup(s => buildBadges(s, this, this.atlas, P.badge)));
     this.slot('plates', build.plateStyle || 'square', this.body, () => this.shopGroup(s => buildPlates(s, this, this.atlas, build.plateStyle || 'square'))); on('hood', HOOD, this.hoodIn, this.probe, this.hoodAt);
     const pc = PAINT[P.paint] || PAINT.black; for (const m of [M.paint, M.paintHood]) { m.color.set(pc.color); m.roughness = pc.roughness; m.metalness = pc.metalness; m.clearcoatRoughness = pc.coat; m.sheen = pc.sheen; m.envMapIntensity = pc.env; } M.paintDark.color.set(pc.dark); M.bayWhite.color.set(pc.bay); M.hoodUnder.color.set(pc.bay);
     this.hoodSkin.material = P.hood === 'oem' ? this.paintHood : M.carbon;
@@ -85,8 +87,8 @@ export class Car {
     // colours and glass
     const c = id => optionOf(build, id).c;
     M.wheel.color.set(c('wheelColour')); const painted = P.wheelColour === 'white' || P.wheelColour === 'black'; M.wheel.metalness = painted ? .1 : .55; M.wheel.roughness = P.wheelColour === 'black' ? .6 : .3;
-    M.caliper.color.set(c('caliper')); M.badgeBack.color.set(P.badge === 'red' ? '#c8101e' : '#0c0d0e');
-    this.lampColour = new THREE.Color(c('lamp')); for (const m of [M.projector, M.highBulb, M.posBulb, M.fogLens]) m.emissive.copy(this.lampColour);
+    M.caliper.color.set(c('caliper')); M.badgeBack.color.set(P.badge === 'chrome' ? '#0c0d0e' : '#c8101e');
+    M.projector.emissive.set(c('lamp')); M.fogLens.emissive.set(c('fog')); for (const h of this.halo) if (h.userData.k === 'fog') h.material.color.set(c('fog')); else if (h.userData.k === 'low') h.material.color.set(c('lamp'));           // main beam and position lamps stay warm: they are ordinary bulbs
     const dark = { none: [.34, .42, '#a9c0b6', '#8fa89d'], mid: [.34, .74, '#a9c0b6', '#2b302e'], dark: [.34, .93, '#a9c0b6', '#0c0e0e'] }[P.tint];
     M.glassS.opacity = dark[0]; M.glassB.opacity = M.glassR.opacity = dark[1]; M.glassB.color.set(dark[3]); M.glassR.color.set(dark[3]);
     if (this.plate !== build.plate) { this.plate = build.plate; this.atlas.setPlate(build.plate); }
@@ -129,9 +131,9 @@ export class Car {
   // small, low, high, fog, brake, reverse, left, right: on or off
   lights(o) {
     const key = ['small', 'low', 'high', 'fog', 'brake', 'reverse', 'left', 'right'].map(k => o[k] ? 1 : 0).join(''); if (key === this.lightKey) return; this.lightKey = key;
-    const M = this.M, set = (m, v) => { M[m].emissiveIntensity = v; }; set('projector', o.low ? 5 : 0); set('highBulb', o.high ? 6 : 0); set('posBulb', o.small ? 2.5 : 0); set('fogLens', o.fog ? 1.5 : 0);
+    const M = this.M, set = (m, v) => { M[m].emissiveIntensity = v; }; set('projector', o.low ? 5 : 0); set('highBulb', o.high ? 6 : 0); set('posBulb', o.small ? 2.5 : 0); set('posPanel', o.small ? 1.5 : 0); set('plateLit', o.small ? .55 : 0); set('fogLens', o.fog ? 1.5 : 0);
     set('tailRed', o.small ? .25 : 0); set('tailStop', o.brake ? 3.2 : o.small ? .7 : 0); set('stopHigh', o.brake ? 4 : 0); set('tailClear', o.reverse ? 1.6 : 0);
-    for (const [k, n] of [['left', 'L'], ['right', 'R']]) { set('indicator' + n, o[k] ? 2.2 : 0); set('tailAmber' + n, o[k] ? 2.2 : 0); }
+    for (const [k, n] of [['left', 'L'], ['right', 'R']]) { set('indicator' + n, o[k] ? 2.2 : 0); set('turn' + n, o[k] ? 3 : 0); set('tailAmber' + n, o[k] ? 2.2 : 0); }
     for (const h of this.halo) h.visible = !!o[h.userData.k] && this.haze > 0;
   }
 

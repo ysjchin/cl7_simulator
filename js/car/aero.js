@@ -1,10 +1,10 @@
 // Parts you can bolt on: bumper kits, lips, skirts, wings, bonnet vents, exhaust tips.
 import * as THREE from '../../vendor/three/three.module.min.js';
-import { at, EDGE, hermite, shut } from './body.js';
+import { at, EDGE, FOG, hermite, shut } from './body.js';
 import { SILL } from './shape.js';
 import { surf } from './details.js';
 import { gridMesh, split, walls, shifted, outline, Mesh, ST } from './surface.js';
-import { D, V, add, facing, place, rbox, cyl, slab, rounded, loft, tube } from './kit.js';
+import { D, V, add, facing, place, rbox, cyl, ball, lathe, slab, rounded, loft, tube } from './kit.js';
 
 const lerp = (a, b, t) => a + (b - a) * t;
 const ease = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -37,6 +37,19 @@ function panel(cols, { n = 8, m = 5, round = .5 } = {}) {
 // strip from a curve back to another one, both arrays of [x, y, z]
 const ruled = (A, B, flip) => gridMesh(A.map((a, i) => [a, B[i]]), { flip });
 
+// oval fog lamp: faceted bowl, bulb behind its cap, clear domed glass. m faces outwards, a and b are the half axes in metres
+function fogLamp(shop, m, a, b, tilt) {
+  const X = new THREE.Matrix4().makeRotationX(Math.PI / 2), put = (mat, g, z = 0) => add(shop, mat, g, place(V(0, 0, z), 0, 0, tilt).premultiply(m), true);
+  const bowl = lathe([[.10, -.030], [.30, -.0285], [.52, -.024], [.74, -.016], [.93, -.005], [1, -.001]], 36).applyMatrix4(X); bowl.scale(a, b, -1); bowl.computeVertexNormals(); put('reflector', bowl);
+  const lens = new THREE.SphereGeometry(1, 30, 9, 0, Math.PI * 2, 0, Math.PI / 2).applyMatrix4(X); lens.scale(a, b, .009); put('fogLens', lens);
+  put('highBulb', ball(b * .2, 12, 8), -.020); put('chrome', ball(b * .27, 14, 8).scale(1, 1, .5), -.012);
+}
+// standard bumper: the lamp in its scoop and three slats beyond it
+function stockFog(shop, probe) {
+  const q = surf(probe, at.f(FOG.y), FOG.z, -9); fogLamp(shop, facing(q.p, q.n.clone().add(V(.02, .02, -.12))), FOG.a / 1000 - .0005, FOG.b / 1000 - .0005, -FOG.tilt);
+  for (const [y, z] of [[613, 452], [617, 428], [615, 404]]) { const e = surf(probe, at.f(y), z, -21); add(shop, 'gloss', rbox(.080, .0125, .020, .003, 1), place(V(0, 0, 0), -.42, 0, -FOG.tilt).premultiply(facing(e.p, e.n)), true); }
+}
+
 // ── front half-bumper, measured off the photographs. Columns run from the wheel arch to the middle,
 // rows from the join under the lamps to the bottom edge.
 const FRONT = [
@@ -64,8 +77,7 @@ function frontKit(shop) {
   { const r = shut(m, (x, y, z) => g(y, z), 4, (x, y) => Math.max(x + 700, 400 - y)); m = r.body; shop.add('gap', shifted(r.gap, -3)); }
   const fogAt = [612, 384], c = Math.cos(-.16), sn = Math.sin(-.16), oval = (y, z) => { const a = y - fogAt[0], b = z - fogAt[1], p = a * c + b * sn, q = b * c - a * sn; return (Math.hypot(p / 42, q / 26) - 1) * 26; };
   const fg = cut((x, y, z) => (x > -700 ? 1e3 : oval(y, z))); shop.add('paint', walls(fg.rim, () => [16, -4, 0]));
-  { const f = facing(D(-801, 612, 384), V(.16, .10, -1)); const e = new THREE.CircleGeometry(1, 30); e.scale(.041, .025, 1); add(shop, 'reflector', e, place(V(0, 0, -.012), 0, 0, .16).premultiply(f), true);
-    const l = new THREE.SphereGeometry(1, 26, 8, 0, Math.PI * 2, 0, Math.PI / 2); l.applyMatrix4(new THREE.Matrix4().makeRotationX(Math.PI / 2)); l.scale(.042, .026, .010); add(shop, 'fogLens', l, place(V(0, 0, -.004), 0, 0, .16).premultiply(f), true); }
+  fogLamp(shop, facing(D(-799, 612, 384), V(.16, .10, -1)), .042, .026, .16);
   for (const [x, y, z] of [[-893, 482, 408], [-846, 470, 322]]) add(shop, 'steel', cyl(.0048, .003, 10), new THREE.Matrix4().makeRotationX(-Math.PI / 2).setPosition(D(x - 9, y, z)), true);
   // scoop running inboard from the lamp
   shop.add('paint', m);
@@ -92,8 +104,9 @@ const REAR = [
   [[3657, 150, 500], [3680, 155, 445], [3632, 145, 330], [3596, 120, 220]],
   [[3662, 0, 500], [3683, 0, 445], [3636, 0, 330], [3600, 0, 220]],
 ];
-function rearKit(shop, mat = 'paint') {
-  const P = panel(REAR, { n: 9, m: 6, round: .6 }), last = P.pts[0].length - 1, m = flipMesh(P.mesh);
+function rearKit(shop, probe, mat = 'paint') {
+  const P = panel(REAR.map(c => [probe(c[0][1] > 745 ? at.s(c[0][0]) : at.r(c[0][1]), 500).p, ...c.slice(1)]),   // top row on the bumper it bolts to
+    { n: 9, m: 6, round: .6 }), last = P.pts[0].length - 1, m = flipMesh(P.mesh);
   const hole = outline([[626, 150], [618, 260], [612, 330], [596, 392], [560, 414], [470, 420], [-300, 424], [-300, 150]], { round: 2 }), r = split(m, (x, y, z) => (x < 3380 ? 1e3 : hole(y, z)));
   shop.add(mat, r.b); shop.add(mat, walls(r.rim, () => [-34, 0, 6]));
   const bottom = P.pts.map(q => q[last]).filter(p => p[1] > 618); shop.add('black', ruled(bottom, bottom.map(p => [p[0] - 20, p[1] - 70, p[2] + 5]))); shop.add('paint', ruled(P.pts[0].map(p => [p[0] - 6, p[1] - 40, p[2]]), P.pts[0]));
@@ -103,6 +116,29 @@ function rearKit(shop, mat = 'paint') {
   const bar = []; for (let i = -16; i <= 16; i++) { const y = 478 * i / 16, e = ease(1, .93, Math.abs(i) / 16), x = face(y, 0); bar.push([[-26, 350], [4, 352], [9, 362 - 4 * (1 - e)], [6, 378 - 10 * (1 - e)], [-4, 385 - 14 * (1 - e)], [-26, 385 - 14 * (1 - e)]].map(([a, z]) => D(x + a, y, z))); }
   shop.geo('alu', loft(bar, { closed: true, caps: true }));
   fins(shop, mat === 'carbon' ? 'carbon' : 'black', 470);
+}
+// ── rear lower half in body colour: a raised line runs right round it, the pipes sit in arches either side of a flush
+// middle section with its own reflectors. Heights are listed against the distance from the centre line.
+const LINE_Z = hermite([0, 150, 243, 385, 468, 567, 658, 702, 742, 779, 842], [458, 457, 456, 450, 446, 446, 443, 437, 432, 435, 441]);
+const HEM_Z = hermite([0, 166, 324, 369, 560, 655, 684, 705, 733, 771, 842], [305, 304, 297, 292, 294, 294, 286, 278, 272, 266, 260]);
+function archKit(shop, probe) {
+  const u0 = at.s(3013), u1 = at.end, n = 104, pts = [];
+  for (let i = 0; i <= n; i++) {
+    const t = i / n, u = u0 + (u1 - u0) * t, lean = Math.max(0, 1 - (u - u0) / 420) ** 2;                  // the front edge follows the wheel arch
+    const at0 = (z, out) => { const q = probe(Math.min(u1, u + lean * Math.min(36, (500 - z) * .17)), 500), k = Math.hypot(q.n[0], q.n[1]) || 1; return [q.p[0] + q.n[0] / k * out, i === n ? 0 : q.p[1] + q.n[1] / k * out, z]; };
+    const y = probe(u, 500).p[1], mid = ease(655, 540, y), zl = LINE_Z(y), zh = HEM_Z(y);
+    const R = [[0, 500], [0, zl + 14], [1.5, zl + 9], [10, zl + 5], [12, zl + 2], [12, zl - 3], [9.5, zl - 7], [9, zl - 10], [lerp(8.5, 2, mid), 408], [lerp(7, -9, mid), 380], [lerp(5, -22, mid), lerp(380, zh, .5)], [lerp(3, -40, mid), zh], [lerp(-6, -52, mid), zh - 3]];
+    pts.push(R.map(([o, z]) => at0(z, o)));
+  }
+  let m = flipMesh(gridMesh(pts)); const cut = f => { const r = split(m, f); m = r.b; return r; };
+  const arch = outline([[369, 230], [369, 292], [455, 345], [493, 364], [506, 370], [519, 360], [538, 338], [559, 325], [593, 321], [617, 324], [639, 302], [652, 288], [662, 230]], { round: 2 });
+  const hole = cut((x, y, z) => (x < 3380 ? 1e3 : arch(y, z))); shop.add('paint', walls(hole.rim, () => [-48, 0, 5]));
+  const strip = outline([[250, 372], [445, 372], [445, 393], [250, 393]], { smooth: 2, round: 3 }), glow = cut((x, y, z) => (x < 3380 ? 1e3 : strip(y, z)));
+  shop.add('black', walls(glow.rim, () => [-7, 0, 0])); shop.add('reflex', shifted(glow.a, -5)); shop.add('paint', m);
+  const hem = pts.map(r => r[r.length - 1]).filter(p => p[1] < 372 || p[1] > 640), run = f => hem.filter(f); for (const h of [run(p => p[1] > 640), run(p => p[1] < 372)]) shop.add('black', ruled(h, h.map(p => [p[0] - 70, p[1] * .97, p[2] + 6]), true));
+  // dark space and the silencer behind the arches
+  const back = []; for (let i = 0; i <= 10; i++) { const y = 680 * i / 10, x = 3540 - 110 * (y / 680) ** 2; back.push([[x, y, Math.max(300, HEM_Z(y) + 12)], [x, y, 440]]); } shop.add('black', gridMesh(back));
+  { const q = surf(probe, at.r(541), 574, .6); add(shop, 'gloss', cyl(.0115, .004, 22).applyMatrix4(new THREE.Matrix4().makeRotationX(Math.PI / 2)), facing(q.p, q.n), true); }
 }
 function fins(shop, mat, half) {
   const S = []; for (const y of [-half, -half * .5, 0, half * .5, half]) { const k = 40 * (y / 560) ** 2; S.push([[3560, 352], [3652 - k, 352], [3650 - k, 338], [3600 - k, 262], [3400, 206], [3400, 200], [3560, 236]].map(([x, z]) => D(x, y, z))); }
@@ -122,10 +158,10 @@ function sideKit(shop, mat) {
 function flipMesh(m) { const r = new Mesh(); r.p = m.p.slice(); for (let k = 0; k < r.p.length; k += ST) for (let q = 3; q < 6; q++) r.p[k + q] *= -1; for (let i = 0; i < m.i.length; i += 3) r.i.push(m.i[i], m.i[i + 2], m.i[i + 1]); return r; }
 
 export const LIP = {
-  oem() {},
+  oem(shop, probe) { stockFog(shop, probe); },
   kit(shop) { frontKit(shop); },
   carbon(shop, probe) {
-    const u1 = at.s(-404);
+    stockFog(shop, probe); const u1 = at.s(-404);
     apron(shop, 'black', probe, 0, u1, 214, () => [[-4, 14], [3, 10], [3, -34], [-30, -34]]);
     apron(shop, 'carbon', probe, 0, u1, 214, t => { const o = 74 - 30 * ease(.25, .75, t) - 14 * ease(.8, 1, t); return [[-60, -32], [o, -32], [o + 3, -36], [o, -41], [-60, -41]]; });
     { const q = surf(probe, at.f(700), 200, 30); add(shop, 'carbon', rbox(.004, .085, .15, .0015, 1), place(q.p.clone().add(V(.012, .02, .05)), 0, -.62, 0), true); }
@@ -142,7 +178,8 @@ export const SKIRT = {
 };
 export const REARLIP = {
   oem() {},
-  kit(shop) { rearKit(shop); },
+  kit(shop, probe) { rearKit(shop, probe); },
+  arch(shop, probe) { archKit(shop, probe); },
   carbon(shop, probe) {
     apron(shop, 'carbon', probe, at.s(3050), at.r(620), 240, t => { const o = 26 + 8 * ease(0, .5, t); return [[-20, -14], [o, -14], [o + 2, -19], [o, -25], [-20, -25]]; });
     fins(shop, 'carbon', 460);
@@ -155,6 +192,15 @@ export const WING = {
   lip(shop, probe, bootAt) {                                              // ducktail that follows the boot edge
     const S = [], n = 30, u0 = at.r(520), u1 = at.end;
     for (let i = 0; i <= n; i++) { const t = i / n, e = EDGE(u0 + (u1 - u0) * t), k = ease(0, .22, t), y = Math.max(0, e[1] - (1 - k) * 4), h = 34 * k + 3, zf = bootAt(e[0] - 92, y); S.push([[-92, zf - e[2] + 1], [-46, (zf - e[2]) * .5 + 6 + h * .42], [-10, h], [12 * k + 4, h + 4], [11 * k + 3, h - 3], [2, -6], [-92, -10]].reverse().map(([x, z]) => D(e[0] + x - 4, y, e[2] + z))); }
+    add(shop, 'paint', loft(S, { closed: true, caps: true }), undefined, true);
+  },
+  edge(shop, probe, bootAt) {                                             // thin lip along the very edge of the lid, running out to nothing at both ends
+    const S = [], n = 56, u0 = at.r(541), u1 = at.end;
+    for (let i = 0; i <= n; i++) {
+      const t = i / n, e = EDGE(u0 + (u1 - u0) * t), y = i === n ? 0 : e[1], k = ease(0, .13, t), g = lerp(9, 56, ease(0, .2, t)), h = lerp(9, 17, ease(.05, .7, t)) * k, lid = x => Math.max(bootAt(e[0] - 3 + Math.min(x, -3), Math.max(0, y - 2)), e[2] - 1) - e[2];
+      const zf = lid(-g), up = s => lerp(zf, h, s ** 1.5), P = [[-g, zf + .5], [-g * .62, Math.max(lid(-g * .62) + .5, up(.4))], [-g * .28, Math.max(lid(-g * .28) + .5, up(.74))], [-3, h + .5], [9 * k, h], [13 * k, h - 4 * k], [12 * k, h - 13 * k], [3 * k, h - 18 * k - 1], [-g * .6, zf - 9 * k - 1]];
+      S.push(P.reverse().map(([x, z]) => D(e[0] - 3 + x, y, e[2] + z)));
+    }
     add(shop, 'paint', loft(S, { closed: true, caps: true }), undefined, true);
   },
   mid(shop) {
@@ -174,18 +220,21 @@ export const WING = {
   },
 };
 
-// pipe ends; with the kit fitted they sit wide and high in its cut-outs
-const PIPES = kit => (kit ? { x: 3664, y: 550, z: 350, r: 50 } : { x: 3640, y: 548, z: 292, r: 40 });
+// pipe ends sit where the bumper leaves room for them: mouth x, distance out, height, and how fat they may be
+const PIPES = { oem: [3640, 548, 292, 0], carbon: [3640, 548, 292, 0], kit: [3664, 550, 350, 3], arch: [3622, 504, 309, 1] };
 export const TIPS = {
-  oem(shop, kit) { tip(shop, kit ? 'pipeBlack' : 'pipe', kit ? 50 : 37, .15, kit); },
-  cat60(shop, kit) { tip(shop, kit ? 'pipeBlack' : 'chrome', kit ? 51 : 46, .16, kit); },            // black through the kit's cut-outs, as on the car it was drawn from
-  ti70(shop, kit) { tip(shop, 'burnt', kit ? 53 : 50, .18, kit); },
+  oem(shop, rear) { tip(shop, rear === 'kit' ? 'pipeBlack' : 'pipe', rear === 'kit' ? 50 : 38, .15, rear); },
+  cat60(shop, rear) { tip(shop, rear === 'kit' ? 'pipeBlack' : rear === 'arch' ? 'weld' : 'chrome', rear === 'kit' ? 51 : 46, .18, rear); },   // black through the kit's cut-outs, as on the car it was drawn from
+  ti70(shop, rear) { tip(shop, 'burnt', rear === 'kit' ? 53 : 50, .18, rear); },
 };
-function tip(shop, mat, r, len, kit) {
-  const R = r / 1000, g = new THREE.LatheGeometry([[R - .004, 0], [R - .004, len], [R - .0035, len + .003], [R, len + .003], [R + .001, len], [R, .0]].map(p => new THREE.Vector2(...p)), 36); g.rotateX(Math.PI / 2);
-  if (mat === 'burnt') { const P = g.attributes.position, c = new Float32Array(P.count * 3), a = [new THREE.Color('#b9b2a6'), new THREE.Color('#b58a3c'), new THREE.Color('#7a4fa3'), new THREE.Color('#2f63b8')], q = new THREE.Color(); for (let i = 0; i < P.count; i++) { const t = Math.max(0, Math.min(2.999, P.getZ(i) / len * 3.2)), k = Math.floor(t); q.copy(a[k]).lerp(a[k + 1], t - k); c.set([q.r, q.g, q.b], i * 3); } g.setAttribute('color', new THREE.BufferAttribute(c, 3)); }
-  const p = PIPES(kit), m = place(D(p.x - len * 1000, p.y, p.z), .03, 0, 0);
-  add(shop, mat, g, m, true); add(shop, 'gap', new THREE.CircleGeometry(R - .003, 24), place(D(p.x + 30 - len * 1000, p.y, p.z)), true);
+const HEAT = { burnt: ['#2f5fae', '#6b4d9c', '#b08a45', '#b5ab9c', '#aeaaa4'], weld: ['#a5834a', '#c0b28f', '#b5b1aa', '#b2afa9', '#b2afa9'] };
+function tip(shop, mat, r, len, rear) {
+  const R = r / 1000, [px, py, pz] = PIPES[rear] || PIPES.oem;
+  const g = new THREE.LatheGeometry([[R - .0032, len - .012], [R - .0028, len + .0012], [R - .0014, len + .0025], [R + .0008, len + .0025], [R + .0014, len], [R + .0012, len - .009], [R, len - .011], [R, len * .5], [R, 0]].map(p => new THREE.Vector2(...p)), 44); g.rotateX(Math.PI / 2);
+  if (HEAT[mat]) { const H = HEAT[mat].map(c => new THREE.Color(c)); const P = g.attributes.position, c = new Float32Array(P.count * 3), q = new THREE.Color(); for (let i = 0; i < P.count; i++) { const t = Math.max(0, Math.min(3.999, P.getZ(i) / len * 4.4)), k = Math.floor(t); q.copy(H[k]).lerp(H[k + 1], t - k); c.set([q.r, q.g, q.b], i * 3); } g.setAttribute('color', new THREE.BufferAttribute(c, 3)); }
+  add(shop, mat === 'weld' ? 'burnt' : mat, g, place(D(px - len * 1000, py, pz), rear === 'arch' ? 0 : .03, 0, 0), true); add(shop, 'soot', new THREE.CylinderGeometry(R - .0032, R - .0032, len - .012, 36, 1, true).rotateX(Math.PI / 2), place(D(px - len * 500 - 6, py, pz)), true); add(shop, 'gap', new THREE.CircleGeometry(R - .003, 24), place(D(px + 30 - len * 1000, py, pz)), true);
+  // the silencer it comes out of
+  if (rear === 'arch') { const X = new THREE.Matrix4().makeRotationX(Math.PI / 2), x = px - len * 1000; add(shop, 'pipeSatin', lathe([[.03, .006], [.055, .004], [.078, -.004], [.090, -.016], [.094, -.032]], 36).applyMatrix4(X), place(D(x, py, pz)), true); add(shop, 'steel', new THREE.CylinderGeometry(.094, .094, .34, 36, 1, true).applyMatrix4(X), place(D(x - 202, py, pz)), true); }
 }
 
 export const HOOD = {

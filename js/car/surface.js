@@ -130,8 +130,8 @@ export function shifted(m, d, dir) {
 // ---- outlines: signed distance, negative inside ---------------------------------
 export function outline(pts, { smooth = 0, round = 0 } = {}) {
   let q = pts;
-  for (let k = 0; k < smooth; k++) {                    // Chaikin corner cutting
-    const r = []; for (let i = 0; i < q.length; i++) { const a = q[i], b = q[(i + 1) % q.length]; r.push([a[0] * .78 + b[0] * .22, a[1] * .78 + b[1] * .22], [a[0] * .22 + b[0] * .78, a[1] * .22 + b[1] * .78]); } q = r;
+  for (let k = 0; k < smooth; k++) {                    // Chaikin corner cutting; a third value in a point keeps that corner sharp
+    const r = []; for (let i = 0; i < q.length; i++) { const a = q[i], b = q[(i + 1) % q.length]; r.push(a[2] ? a : [a[0] * .78 + b[0] * .22, a[1] * .78 + b[1] * .22]); if (!b[2]) r.push([a[0] * .22 + b[0] * .78, a[1] * .22 + b[1] * .78]); } q = r;
   }
   const n = q.length; let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
   for (const [x, y] of q) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }

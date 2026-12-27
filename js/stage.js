@@ -76,7 +76,7 @@ export class Stage {
   }
   pose(s, dt) {
     const v = s.car, g = this.car.group, o = s.at; g.position.set(v.x, o.y, v.z); g.rotation.set(Math.atan(v.road.slopeF), v.yaw, -Math.atan(v.road.slopeL), 'YXZ'); this.car.pose(v, dt, { lever: s.lever, el: s.el });
-    const e = s.el.out, lamp = this.lampOut ||= {}; Object.assign(lamp, e, { brake: v.ctl.brake > .03, reverse: v.gear < 0 && s.el.key > 1 }); this.car.lights(lamp); if (this.beams) { const [lo, hi] = this.beams; lo.intensity = e.low ? lo.userData.power : 0; hi.intensity = e.high ? hi.userData.power : 0; lo.color.copy(this.car.lampColour); hi.color.copy(this.car.lampColour); } this.car.group.updateMatrixWorld(true);
+    const e = s.el.out, lamp = this.lampOut ||= {}; Object.assign(lamp, e, { brake: v.ctl.brake > .03, reverse: v.gear < 0 && s.el.key > 1 }); this.car.lights(lamp); if (this.beams) { const [lo, hi] = this.beams; lo.intensity = e.low ? lo.userData.power : 0; hi.intensity = e.high ? hi.userData.power : 0; lo.color.copy(this.car.M.projector.emissive); hi.color.copy(this.car.M.highBulb.emissive); } this.car.group.updateMatrixWorld(true);
   }
 
   // engine: a Vehicle idling in the workshop, for the needles and the shake

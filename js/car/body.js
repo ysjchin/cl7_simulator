@@ -52,8 +52,9 @@ const LINES = BODY.map(l => feature(l.p.map(p => [near(p[0], p[1]), ...p]), UEND
 export const EDGE = LINES[LINES.length - 1];                             // bonnet cut / waist / boot cut
 
 const bisect = (f, a, b, v) => { const up = f(b) > f(a); for (let i = 0; i < 40; i++) { const m = (a + b) / 2; if ((f(m) < v) === up) a = m; else b = m; } return (a + b) / 2; };
-const ringAt = u => { let i = 1; while (i < RING.u.length - 1 && RING.u[i] < u) i++; const t = (u - RING.u[i - 1]) / (RING.u[i] - RING.u[i - 1]); return [lerp(RING.pts[i - 1][0], RING.pts[i][0], t), lerp(RING.pts[i - 1][1], RING.pts[i][1], t)]; };
-const sx = x => bisect(u => ringAt(u)[0], 0, UEND, x), fy = y => bisect(u => ringAt(u)[1], 0, sx(-200), y), ry = y => bisect(u => ringAt(u)[1], UEND, sx(2700), y);
+const ringAt = u => { const n = RING.u.length - 1; let i = Math.max(1, Math.min(n, Math.round(u / RING.end * n))); while (i > 1 && RING.u[i - 1] >= u) i--; while (i < n && RING.u[i] < u) i++; const t = (u - RING.u[i - 1]) / (RING.u[i] - RING.u[i - 1]); return [lerp(RING.pts[i - 1][0], RING.pts[i][0], t), lerp(RING.pts[i - 1][1], RING.pts[i][1], t)]; };
+const memo = f => { const seen = new Map(); return v => { let r = seen.get(v); if (r === undefined) seen.set(v, r = f(v)); return r; }; };   // the same few places are asked for at every corner of the mesh
+const sx = memo(x => bisect(u => ringAt(u)[0], 0, UEND, x)), fy = memo(y => bisect(u => ringAt(u)[1], 0, sx(-200), y)), ry = memo(y => bisect(u => ringAt(u)[1], UEND, sx(2700), y));
 export const at = { f: fy, s: sx, r: ry, end: UEND };                     // u from y on the nose, x on the flank, y on the tail
 
 // columns: fine round the lamps and corners, coarser along the doors
@@ -104,19 +105,45 @@ function sculpt(q, u) {
   if (u > sx(3300)) back += 4 * smooth(sx(3330), ry(600), u) * ridge(z - 684, 60, 8);
   return [x + back * (u > UEND / 2 ? 1 : -1), y + out, z];
 }
-// Pressed-in areas at the back, in (u, z): the step from bumper shelf to boot lid, and the plate recess, whose
-// sides follow the inner ends of the lamps. Their edges are tighter than the grid, so they are not part of it:
-// contour lines are cut into the finished mesh and the dent and its normals are worked out there exactly.
-const PLATE = outline([[UEND + 200, 722], [ry(222), 722], [ry(246), 790], [ry(290), 905], [ry(299), 930], [ry(289), 950], [ry(258), 958], [UEND + 200, 958]], { smooth: 1 });
-const dent = (u, z) => (u < ry(620) ? 0 : 17 * smooth(ry(560), ry(500), u) * smooth(704, 716, z) * smooth(792, 742, z) + 22 * smooth(0, 24, -PLATE(u, z)));
+// Pressed-in areas at the back, in (u, z): the step from bumper shelf to boot lid, and the plate recess. The recess is
+// deepest under the lid's edge and runs out to nothing at the bottom; its sides follow the inner ends of the lamps.
+// The edges are tighter than the grid, so they are not part of it: contour lines are cut into the finished mesh and
+// the dent and its normals are worked out there exactly.
+const DISH = [[0, 962], [165, 957], [222, 904], [299, 788], [315, 742]], WALL = 13;
+const PLATE = outline([[UEND + 200, 962], ...DISH.slice(1).map(([y, z]) => [ry(y), z]), [UEND + 200, 742]], { round: 1, smooth: 1 });
+const LIDLINE = [[5216, 1062], [5231, 1010], [5243, 960], [5250, 909], [5256, 850], [5255, 795], [5259, 770], [5270, 748], [5290, 731], [5316, 720], [5358, 712], [5433, 711], [5503, 715], [5585, 720], [5685, 722], [UEND, 722]];
+const LID = outline([...LIDLINE.slice(4), [UEND + 300, 722], [UEND + 300, 850]]);                 // lower half of the lid
+// the bumper's shelf dips to the lid all the way round its corner; the recess floor slopes back up to the skin
+const dent = (u, z) => (u < 5181 ? 0 : 17 * smooth(-14, 3, -LID(u, z)) * smooth(800, 744, z) + 45 * Math.max(0, Math.min(1, (z - 745) / 206)) * smooth(0, WALL, -PLATE(u, z)));
 const dentNormal = (n, u, z) => {
   const hu = (dent(u + .5, z) - dent(u - .5, z)), hz = (dent(u, z + .5) - dent(u, z - .5)), k = Math.hypot(n[0], n[1]) || 1;
   const r = [n[0] / k, n[1] / k - hu, n[2] / k + hz * n[0] / k], l = Math.hypot(...r); return r.map(v => v / l);
 };
+// The rear corners carry an edge you can put a finger on: down from the boot's corner, through the lamp, round under it
+// and on along the shelf of the bumper. Below that the corner is softer.
+const away = pts => (x, y) => { let q = 1e18; for (let i = 1; i < pts.length; i++) { const [ax, ay] = pts[i - 1], ex = pts[i][0] - ax, ey = pts[i][1] - ay, t = Math.max(0, Math.min(1, ((x - ax) * ex + (y - ay) * ey) / (ex * ex + ey * ey))), dx = x - ax - ex * t, dy = y - ay - ey * t; q = Math.min(q, dx * dx + dy * dy); } return Math.sqrt(q); };
+const RUN = [[5785, 686], [5320, 686], [5120, 686], [5060, 690], [5030, 698], [5014, 710], [5005, 726], [4999, 750], [4999, 780], [5002, 820], [5010, 860], [5023, 900], [5043, 929], [5076, 957], [5121, 985], [5171, 1012], [5206, 1036]];
+const DOWN = away(RUN.slice(5)), ALONG = away(RUN.slice(0, 6)), FRAME = outline([...RUN, [5230, 1200], [UEND + 300, 1200], [UEND + 300, 686]]);
+const CORNER = (u, z) => ((DOWN(u, z) + .01) ** -4 + (ALONG(u, z) + .01) ** -4) ** -.25;           // the two runs melt into each other away from the bend
+const fall = (d, w, r) => Math.max(0, 1 - (Math.sqrt(d * d + r * r) - r) / w) ** 2;               // steepest at the edge, landing without a mark
+const FROM = 4840, corner = (u, z) => {
+  if (u < FROM || z > 1040) return 0;
+  return (15 * fall(CORNER(u, z), 135, 2.2) * smooth(1040, 975, z) * (1 - smooth(5070, 5360, u) * smooth(760, 700, z)) + 9 * fall(u - 5033, 135, 22) * smooth(700, 560, z)) * smooth(FROM, FROM + 60, u);
+};
+// normal of a skin that has been pushed out by e(u, z)
+const tilted = (n, u, z, e) => {
+  const k = Math.hypot(n[0], n[1]) || 1, hu = e(u + .5, z) - e(u - .5, z), hz = e(u, z + .5) - e(u, z - .5), tu = [n[1] / k, -n[0] / k, 0], tz = [-n[2] * n[0] / k, -n[2] * n[1] / k, k];
+  const r = n.map((v, i) => v - hu * tu[i] - hz * k * tz[i]), l = Math.hypot(...r); return r.map(v => v / l);
+};
+const cutAt = (r, f) => { const c = split(r, f); return merge(c.a, c.b); };
+function emboss(m, e, lines) { for (const f of lines) m = cutAt(m, (x, y, z, s) => f(s, z)); for (let k = 0, p = m.p; k < p.length; k += ST) { const u = p[k + 6], z = p[k + 7], h = e(u, z), n = [p[k + 3], p[k + 4], p[k + 5]], l = Math.hypot(n[0], n[1]) || 1, q = tilted(n, u, z, e); p[k] += n[0] / l * h; p[k + 1] += n[1] / l * h; for (let j = 0; j < 3; j++) p[k + 3 + j] = q[j]; } return m; }
 function press(m) {
+  { const z = split(m, (x, y, z, s) => FROM - s), c = split(z.a, (x, y, z) => z - 1037); let r = c.a; for (const d of [0, -1.6, 1.6, -4, 4, -9, 9, -18, 18]) r = cutAt(r, (x, y, z, s) => FRAME(s, z) - d); for (const d of [-22, -11, 0, 11, 22]) r = merge((c => cutAt(c.a, (x, y, z, s) => s - 5033 - d))(split(r, (x, y, z) => z - 690)), split(r, (x, y, z) => z - 690).b);
+    r = emboss(r, corner, []);
+    m = merge(z.b, c.b, r); }
   const z = split(m, (x, y, z, s) => ry(620) - s); let r = z.a;
-  for (const h of [704, 707, 710, 713, 716]) { const c = split(r, (x, y, z) => z - h); r = merge(c.a, c.b); }
-  for (const d of [0, 4, 8, 12, 16, 20, 24]) { const c = split(r, (x, y, z, s) => PLATE(s, z) + d); r = merge(c.a, c.b); }
+  { const c = split(r, (x, y, z) => z - 803); let q = c.a; for (const d of [14, 10, 6, 2, -3]) q = cutAt(q, (x, y, z, s) => LID(s, z) - d); r = merge(q, c.b); }
+  for (const d of [0, 2, 4, 6.5, 9, 11, 13]) r = cutAt(r, (x, y, z, s) => PLATE(s, z) + d);
   for (let k = 0, p = r.p; k < p.length; k += ST) { const u = p[k + 6], z = p[k + 7], n = dentNormal([p[k + 3], p[k + 4], p[k + 5]], u, z); p[k] -= dent(u, z); for (let q = 0; q < 3; q++) p[k + 3 + q] = n[q]; }
   return merge(z.b, r);
 }
@@ -144,8 +171,9 @@ export const probe = (u, z) => {
   const b = Math.max(0, Math.min(1, (z - zz(j - 1)) / (zz(j) - zz(j - 1)))), g = (i, j) => P[i][j], p = [], du = [], dv = [];
   for (let k = 0; k < 3; k++) { const l = lerp(g(i - 1, j - 1)[k], g(i, j - 1)[k], a), h = lerp(g(i - 1, j)[k], g(i, j)[k], a); p.push(lerp(l, h, b)); dv.push(h - l); du.push(lerp(g(i, j - 1)[k] - g(i - 1, j - 1)[k], g(i, j)[k] - g(i - 1, j)[k], b)); }
   const n = [dv[1] * du[2] - dv[2] * du[1], dv[2] * du[0] - dv[0] * du[2], dv[0] * du[1] - dv[1] * du[0]], l = Math.hypot(...n) || 1, o = n.map(v => v / l);
-  if (u <= ry(620)) return { p, n: o };
-  p[0] -= dent(u, z); return { p, n: dentNormal(o, u, z) };
+  if (u <= FROM) return { p, n: o };
+  const k = Math.hypot(o[0], o[1]) || 1, e = corner(u, z), w = tilted(o, u, z, corner); p[0] += o[0] / k * e; p[1] += o[1] / k * e; if (u <= ry(620)) return { p, n: w };
+  p[0] -= dent(u, z); return { p, n: dentNormal(w, u, z) };
 };
 // a measured point -> (u, z) on the skin
 export const onSkin = ([x, y, z]) => {
@@ -155,16 +183,24 @@ export const onSkin = ([x, y, z]) => {
   return [s * u, z];
 };
 const cutOf = (pts, o) => outline(pts.map(onSkin), o);
+// front fog lamp of the standard bumper: centre, half axes, how much its outer end is raised
+export const FOG = { y: 499, z: 406, a: 56, b: 32, tilt: .24 };
+const SCOOP = outline([[446, 437], [498, 449], [560, 461], [615, 470], [648, 465], [669, 442], [656, 414], [626, 388], [586, 370], [530, 350], [446, 350]].map(([y, z]) => [fy(y), z]), { smooth: 1 });
+const scoop = (u, z) => -15 * smooth(0, 8, -SCOOP(u, z)) * smooth(fy(462), fy(596), u) * lerp(smooth(348, 408, z), 1, smooth(fy(588), fy(628), u));
+const SLATS = outline([[586, 462], [638, 470], [652, 447], [646, 404], [622, 384], [590, 378], [577, 410]].map(([y, z]) => [fy(y), z]), { smooth: 1, round: 2 });
 export const SHAPES = {
-  lamp: cutOf(CUTS.lamp, { smooth: 1, round: 1 }), tail: cutOf(CUTS.tail, { smooth: 2 }), dlo: outline(SIDE.dlo, { smooth: 1, round: 1 }),
+  lamp: cutOf(CUTS.lamp, { smooth: 1, round: 1 }), tail: outline([...CUTS.tail.map((p, i) => (i === 6 ? [...onSkin(p), 1] : onSkin(p))), ...[[220, 907], [217, 902], [293, 787.5], [299, 786.5]].map(([y, z]) => [ry(y), z])], { smooth: 1 }), dlo: outline(SIDE.dlo, { smooth: 1, round: 1 }),
   grille: (() => { const r = fair(CUTS.groove).map(onSkin); return outline([...r, ...r.slice(0, -1).reverse().map(([u, z]) => [-u, z]), [-r[0][0], 760], [r[0][0], 760]]); })(),
   intake: (() => { const r = [[0, 266], [fy(184), 270], [fy(335), 304], [fy(373), 332], [fy(411), 378], [fy(446), 431], [fy(342), 426], [fy(238), 424], [0, 424]]; return outline([...r, ...r.slice(1, -1).reverse().map(([u, z]) => [-u, z])], { round: 3 }); })(),
-  fog: outline([[fy(520), 296], [fy(498), 330], [fy(548), 408], [fy(652), 420], [fy(722), 398], [fy(730), 330], [fy(672), 292]], { smooth: 1, round: 2 }),
+  fog: (() => { const c = Math.cos(FOG.tilt), k = Math.sin(FOG.tilt); return (u, z) => { const a = u - fy(FOG.y), b = z - FOG.z, p = a * c + b * k, q = b * c - a * k; return (Math.hypot(p / FOG.a, q / FOG.b) - 1) * FOG.b; }; })(),
 };
 
 // where the bulbs sit in the rear lamp: [u, z, radius]
 const INSERT = outline([[UEND + 200, 200], [ry(610), 200], [ry(600), 300], [ry(560), 352], [ry(480), 366], [UEND + 200, 366]], { round: 4 });
-export const TAIL = { stop: [ry(602), 854, 48], pos: [ry(449), 849, 49], rev: [ry(333), 847, 46], amber: [[5014, 886], [5098, 888], [5104, 812], [4992, 816]], tip: [[4846, 806], [4933, 873], [4984, 884], [4970, 804]] };
+export const TAIL = {
+  stop: [5164, 855, 55, 45], pos: [5325, 850, 49, 47], rev: [5441, 848, 47, 47],          // the outer one sits where the skin turns, so it is wider in u
+  amber: [[5005, 885], [5040, 891], [5102, 892], [5090, 850], [5096, 812], [4996, 805]], tip: [[4838, 800], [4898, 854], [4948, 881], [4987, 888], [4973, 846], [4971, 803]],
+};
 // height of the join between the bumpers and their swappable lower halves
 export const JOIN = { f: hermite([0, fy(238), fy(342), fy(446), fy(500), fy(605), fy(676), fy(730), fy(789), sx(-520), sx(-398)], [424, 424, 426, 431, 473, 476, 478, 481, 486, 485, 480]), r: () => 500 };
 
@@ -185,27 +221,29 @@ export function buildBody(shop, hoodShop = shop, low = { front: shop, rear: shop
 
   // cut-outs
   const take = f => { const r = split(m, (x, y, z, s) => f(s, z)); m = r.b; return r; };
+  // the rear lamp ends in a sharp point: give the mesh edges along that point's own axis first
+  { const [tu, tz] = onSkin(CUTS.tail[6]), a = .939, b = .344, by = f => (x, y, z, s) => (Math.abs(s - tu - 20) < 60 && Math.abs(z - tz - 12) < 45 ? f(s - tu, z - tz) : 1e3); for (const f of [(p, q) => q * a - p * b, (p, q) => p * a + q * b, (p, q) => p * a + q * b - 16, (p, q) => p * a + q * b - 34]) m = cutAt(m, by(f)); }
   const lamp = take(SHAPES.lamp), tail = take(SHAPES.tail), grille = take(SHAPES.grille);
   // the lower half of each bumper is a part of its own, so a kit can replace it
   const lowF = split(m, (x, y, z, s) => (s < sx(-396) ? z - JOIN.f(s) : 1e3)); m = lowF.b;
   const lowR = split(m, (x, y, z, s) => (s > sx(3010) ? z - 500 : 1e3)); m = lowR.b;
 
-  // front lamps: clear lens over a black housing, long clear indicator at the outer end
+  // front lamps: clear lens over a black housing, long bright position lamp at the outer end
   const tq = pts => pts.map(onSkin);
   shop.add('lens', shifted(lamp.a, 1));
   shop.add('lampBlack', shifted(lamp.a, 58, [1, -.2, 0])); shop.add('lampBlack', walls(lamp.rim, () => [58, -11.6, 0]));
   { const e = split(lamp.a, (x, y, z, s) => SHAPES.lamp(s, z) + 9); shop.add('gloss', shifted(e.b, -3));
     const w = outline([[840, 701], [1066, 708], [1036, 674], [832, 655]], { round: 2 }), i = split(lamp.a, (x, y, z, s) => w(s, z));
-    for (const [n, sd] of [['indicatorR', 1], ['indicatorL', -1]]) shop.add(n, shifted(i.a, -12), sd); shop.add('chrome', walls(i.rim, v => [-v[3] * 14, -v[4] * 14, -v[5] * 14])); }
+    shop.add('posPanel', shifted(i.a, -12)); shop.add('chrome', walls(i.rim, v => [-v[3] * 14, -v[4] * 14, -v[5] * 14])); }
 
   // rear lamps: one lens, artwork painted in (u, z), split so each bulb can light up on its own
   {
-    const round = (u, z, r) => (s, t) => Math.hypot(s - u, t - z) - r;
-    let r = split(tail.a, (x, y, z, s) => outline(TAIL.amber, { round: 3 })(s, z)); for (const [n, sd] of [['tailAmberR', 1], ['tailAmberL', -1]]) shop.add(n, shifted(r.a, 1), sd);
+    const round = (u, z, a, b) => (s, t) => (Math.hypot((s - u) / a, (t - z) / b) - 1) * b;
+    const window = outline(TAIL.amber, { round: 3 }); let r = split(tail.a, (x, y, z, s) => window(s, z)); for (const [n, sd] of [['tailAmberR', 1], ['tailAmberL', -1]]) shop.add(n, shifted(r.a, 1), sd);
     r = split(r.b, (x, y, z, s) => round(...TAIL.stop)(s, z)); shop.add('tailStop', shifted(r.a, 1));
     r = split(r.b, (x, y, z, s) => round(...TAIL.pos)(s, z)); shop.add('tailStop', shifted(r.a, 1));
     r = split(r.b, (x, y, z, s) => round(...TAIL.rev)(s, z)); shop.add('tailClear', shifted(r.a, 1)); shop.add('tailRed', shifted(r.b, 1));
-    const seam = track(tq([[3552, 513, 960], [3552, 513, 909], [3562, 510, 850], [3566, 514, 780]]));
+    const seam = track(LIDLINE.slice(2, 7));
     const gap = shut(tail.a, (x, y, z, s) => seam(s, z), 5); shop.add('gap', shifted(gap.gap, 1.6));
   }
 
@@ -227,9 +265,9 @@ export function buildBody(shop, hoodShop = shop, low = { front: shop, rear: shop
     const back = []; for (let i = 0; i <= 12; i++) { const y = 345 * i / 12; back.push([[face(y, 530) + 44, y, 520], [face(y, 720) + 44, y, 720]]); } shop.add('black', gridMesh(back));
   }
   {
-    let f = lowF.a; const cut = k => { const r = split(f, (x, y, z, s) => k(s, z)); f = r.b; return r; }, intake = cut(SHAPES.intake), fog = cut(SHAPES.fog), w = low.front;
-    w.add('paint', f); w.add('honeycomb', shifted(intake.a, 40, [1, 0, 0])); w.add('black', walls(intake.rim, () => [46, 0, 0]));
-    w.add('black', shifted(fog.a, 38, [1, -.35, 0])); w.add('paint', walls(fog.rim, () => [38, -13, 0]));
+    let f = emboss(lowF.a, scoop, [0, 2, 4, 6, 8].map(d => (u, z) => SCOOP(u, z) + d)); const cut = k => { const r = split(f, (x, y, z, s) => k(s, z)); f = r.b; return r; }, intake = cut(SHAPES.intake), fog = cut(SHAPES.fog), slats = cut(SLATS), w = low.front;
+    w.add('paint', f); w.add('honeycomb', shifted(intake.a, 40, [1, 0, 0])); w.add('gap', walls(intake.rim, () => [46, 0, 0]));
+    w.add('black', walls(fog.rim, v => [-v[3] * 14, -v[4] * 14, -v[5] * 14])); w.add('black', shifted(slats.a, 30, [1, -.4, 0])); w.add('paint', walls(slats.rim, () => [30, -12, 0]));
     shop.add('black', shifted(intake.a, 74, [1, 0, 0]));
   }
   // black insert at the bottom of the rear bumper; the exhaust cut-outs live in it
@@ -241,8 +279,8 @@ export function buildBody(shop, hoodShop = shop, low = { front: shop, rear: shop
   for (const k of ['doorF', 'doorM', 'doorR']) { const t = track(fair(SIDE[k], 25)), xs = SIDE[k].map(p => p[0]); cut((x, y, z) => t(x, z), 4.2, ((lo, hi) => (x, y, z) => Math.max(lo - x, x - hi, SILL(x) - z, 500 - y))(Math.min(...xs) - 40, Math.max(...xs) + 40)); }
   cut((x, y, z) => z - SILL(x), 3.6, flank(428, 2190, 250, 380));                                                    // door bottoms
   { const t = track(tq(CUTS.bumperF)); cut((x, y, z, s) => t(s, z), 4, (x, y, z, s) => Math.max(sx(-470) - s, s - sx(-150), 560 - z, z - 720)); }
-  { const t = track(tq(CUTS.bumperR)); cut((x, y, z, s) => t(s, z), 4, (x, y, z, s) => Math.max(sx(2800) - s, s - near(3252, 774), 600 - z, z - 800)); }
-  { const t = track(tq(fair(CUTS.bootSide, 18))); cut((x, y, z, s) => t(s, z), 4.6, (x, y, z, s) => Math.max(ry(585) - s, 700 - z)); }
+  { const t = track(tq(CUTS.bumperR)); cut((x, y, z, s) => t(s, z), 4, (x, y, z, s) => Math.max(sx(2800) - s, 600 - z, z - 800)); }
+  { const t = track(fair(LIDLINE, 18)); cut((x, y, z, s) => t(s, z), 4.6, (x, y, z, s) => Math.max(ry(585) - s, 700 - z)); }
   shop.add('paint', m); for (const g of gaps) shop.add('gap', shifted(g, -5));
   { const o = outline(SIDE.fuel, { smooth: 2 }), near = split(m, (x, y, z) => Math.max(500 - y, 2790 - x, x - 3090, 740 - z)).a, r = shut(near, (x, y, z) => o(x, z), 4.2); shop.add('gap', shifted(r.gap, .8), -1); }
   // black belt moulding over the seam between door and glass

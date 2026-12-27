@@ -32,7 +32,11 @@ export function makeAtlas(plate = 'CL 7') {
   function draw() {
     plateArt('plateF', '#f4f4f0'); plateArt('plateR', '#f6c70c'); plateArt('plateFs', '#f4f4f0', true); plateArt('plateRs', '#f6c70c', true);
     euro('euroR');
-    at('accord', (w, h) => { g.letterSpacing = '14px'; word('ACCORD', w / 2 + 6, h / 2 + 2, `600 58px ${COND}`, metal(h)); g.letterSpacing = '0px'; });
+    // ACCORD in wide, square-shouldered letters, drawn as strokes
+    at('accord', (w, h) => {
+      const C = [[[1, 0], [.14, 0], [0, .16], [0, .84], [.14, 1], [1, 1]]], L = [[[[-.06, 1], [.62, 0], [1, 0], [1, 1]], [[.30, .64], [1, .64]]], C, C, [[[.14, 0], [.86, 0], [1, .16], [1, .84], [.86, 1], [.14, 1], [0, .84], [0, .16], [.14, 0]]], [[[0, 1], [0, 0], [.88, 0], [1, .14], [1, .44], [.88, .58], [0, .58]], [[.5, .58], [1, 1]]], [[[0, 1], [0, 0], [.8, 0], [1, .24], [1, .76], [.8, 1], [0, 1]]]];
+      g.transform(1, 0, -.22, 1, 14, 0); g.lineWidth = 9; g.lineJoin = 'miter'; g.strokeStyle = metal(h); L.forEach((ps, i) => ps.forEach(p => { g.beginPath(); p.forEach(([x, y], k) => { const X = 10 + i * 67 + x * 50, Y = 12 + y * 40; k ? g.lineTo(X, Y) : g.moveTo(X, Y); }); g.stroke(); }));
+    });
     at('cover', (w, h) => { g.strokeStyle = '#4a4c4e'; g.lineWidth = 3; g.beginPath(); g.roundRect(5, 5, w - 10, h - 10, 12); g.stroke(); word('i-VTEC', w / 2, 40, `700 62px ${COND}`, '#c4121f'); g.lineWidth = 2; g.strokeStyle = '#b3202b'; g.font = `700 32px ${COND}`; g.letterSpacing = '8px'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.strokeText('DOHC', w / 2 + 4, 86); g.letterSpacing = '0px'; });
     at('recaro', (w, h) => { g.letterSpacing = '6px'; word('RECARO', w / 2 + 3, h / 2 + 2, `700 40px ${COND}`, '#d9dadc'); g.letterSpacing = '0px'; });
     at('srs', (w, h) => word('SRS AIRBAG', w / 2, h / 2, `600 26px ${COND}`, '#77797c'));

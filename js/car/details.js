@@ -11,9 +11,9 @@ const toZ = g => g.applyMatrix4(X90);                                     // cyl
 export function hBadge(shop, m, w, back) {
   const k = w / 108, T = (h, a, b, r) => rounded([[-b, -h], [b, -h], [a, h], [-a, h]], r).map(p => [p[0] * k / 1000, p[1] * k / 1000]);
   const put = (mat, g, dz = 0) => shop.geo(mat, g.translate(0, 0, dz), m);
-  put('chrome', slab(T(43, 54, 43, 20), .009 * k + .002, .0022, [T(36, 46.5, 36, 15).reverse()]));
+  put('badge', slab(T(43, 54, 43, 20), .009 * k + .002, .0022, [T(36, 46.5, 36, 15).reverse()]));
   const H = [[-27, -31], [-36, 31], [-22, 31], [-17.5, 6], [17.5, 6], [22, 31], [36, 31], [27, -31], [14, -31], [16, -5], [-16, -5], [-14, -31]].map(p => [p[0] * k / 1000, p[1] * k / 1000]);
-  put('chrome', slab(H, .008 * k + .002, .0018), .001);
+  put('badge', slab(H, .008 * k + .002, .0018), .001);
   put(back, slab(T(39, 50, 39.5, 17), .002), .0002);
 }
 
@@ -30,22 +30,23 @@ export function buildDetails(shop, body, atlas) {
     add(shop, 'reflector', bowl(.041, .034), mh, true); add(shop, 'highBulb', ball(.0085, 12, 8).scale(1, 1, 1.6), place(V(0, 0, -.012)).premultiply(mh), true);
     add(shop, 'chrome', ring(.0425, .0026, 36, 8), place(V(0, 0, .005)).premultiply(mh), true); add(shop, 'lampBlack', toZ(cyl(.050, .034, 32, .046, true)), place(V(0, 0, -.006)).premultiply(mh), true);
     add(shop, 'chrome', ring(.0485, .0016, 36, 6), place(V(0, 0, .012)).premultiply(mh), true);
-    // ribbed round between the two
-    add(shop, 'lampBlack', toZ(lathe([[.001, -.004], [.018, -.002], [.027, .004], [.029, .002], [.029, -.02]], 28)), mm, true);
-    for (let i = -4; i <= 4; i++) { const y = i * .0055, w = 2 * Math.sqrt(Math.max(0, .024 ** 2 - y * y)); add(shop, 'darkChrome', rbox(w, .0012, .003, .0005, 1), place(V(0, y, .0035)).premultiply(mm), true); }
+    // indicator between the two: an amber dome with upright flutes
+    { const R = .0275, rows = []; for (let i = 0; i <= 46; i++) { const x = -R + 2 * R * i / 46, w = Math.sqrt(Math.max(0, R * R - x * x)), row = []; for (let j = 0; j <= 14; j++) { const y = w * (2 * j / 14 - 1), q = Math.max(0, 1 - (x * x + y * y) / (R * R)); row.push(V(x, y, .012 * Math.sqrt(q) + .0009 * Math.cos(x * 1140) * Math.min(1, q * 5))); } rows.push(row); } const g = loft(rows, { closed: false, soft: true }); add(shop, 'turnR', g.clone(), mm.clone()); add(shop, 'turnL', g, MIRROR.clone().multiply(mm)); }
+    add(shop, 'lampBlack', toZ(lathe([[.0275, .004], [.031, .003], [.032, -.022]], 28)), mm, true); add(shop, 'darkChrome', ring(.0292, .0013, 30, 6), place(V(0, 0, .0035)).premultiply(mm), true);
     // projector
     add(shop, 'lampBlack', toZ(lathe([[.0285, .010], [.034, .012], [.038, .002], [.040, -.022]], 32)), mp, true); add(shop, 'chrome', ring(.0305, .0022, 32, 8), place(V(0, 0, .010)).premultiply(mp), true);
     const dome = new THREE.SphereGeometry(.0300, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2); dome.scale(1, .66, 1); toZ(dome); add(shop, 'projector', dome, place(V(0, 0, .007)).premultiply(mp), true);
     add(shop, 'posBulb', ball(.0095, 12, 8), mt, true); add(shop, 'chrome', ring(.0125, .0016, 20, 6), mt, true);
+    // rims of the big reflector, and the bright blade standing just inboard of it
+    add(shop, 'chrome', ring(.0455, .0011, 44, 6), place(V(0, 0, -.002)).premultiply(mh), true); add(shop, 'darkChrome', ring(.0385, .0009, 40, 6), place(V(0, 0, -.004)).premultiply(mh), true);
+    { const e = []; for (let i = 0; i <= 16; i++) { const t = i / 16, z = 611 + 80 * t, w = Math.sin(t * Math.PI); e.push([S(537 - 17 * w, z, -44).p, S(540 - 9 * w, z, -33).p, S(545, z, -30).p]); } add(shop, 'chrome', loft(e, { closed: false, soft: true }), undefined, true); add(shop, 'lampBlack', loft(e.map(r => [r[2], r[2].clone().add(V(0, 0, .03))]), { closed: false }), undefined, true); }
     // black triangle at the inner end sits closer to the glass than the rest of the housing
     const blank = [[414, 672], [492, 690], [520, 606], [396, 594]].map(([u, z]) => S(u, z, -14).p); add(shop, 'lampBlack', loft([[blank[0], blank[1]], [blank[3], blank[2]]], { closed: false }), undefined, true);
   }
 
   // ── badges and plates
   hBadge(shop, facing(D(-899, 0, 630), V(0, .16, -1)), 116, 'badgeBack');
-  { const r = S(at.end, 980, 1.5); hBadge(shop, facing(r.p, r.n), 80, 'badgeBack'); }
-  { const e = S(at.r(402), 749, 1.6), m = facing(e.p, e.n); shop.geo('decal', atlas.card('euroR', .150, .030), m); }
-  { const e = S(at.r(410), 749, 1.6), m = facing(e.p, e.n); shop.geo('decal', atlas.card('accord', .150, .023), L(m)); }
+  { const r = S(at.end, 1024, 1.5); hBadge(shop, facing(r.p, r.n), 92, 'badgeBack'); }
   shop.geo('decal', atlas.card('euroR', .088, .0176), L(facing(D(-884, 178, 633), V(.12, .1, -1))));
 
   // ── handles: chrome bar over a scoop pressed into the door
@@ -87,9 +88,21 @@ export function buildDetails(shop, body, atlas) {
   shop.geo('stopHigh', rbox(.21, .022, .02, .006, 2), place(D(3160, 0, 1120), .2)); shop.geo('dash', rbox(.29, .034, .10, .014, 2), place(D(3112, 0, 1113), .1));
 }
 
+// lettering on the boot lid: euroR under the right-hand lamp, or ACCORD above it
+export function buildBadges(shop, body, atlas, kind) {
+  const word = (n, y, z, w, h) => {                                    // follows the panel, however it curves
+    const g = atlas.card(n, w, h), uv = g.attributes.uv, u0 = uv.getX(0), u1 = uv.getX(1), v1 = uv.getY(0), v0 = uv.getY(2), u = at.r(y), nx = 12, ny = 4, P = [], N = [], T = [], I = [];
+    for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) { const a = i / nx, b = j / ny, e = surf(body.probe, u + (.5 - a) * w * 1000, z + (b - .5) * h * 1000, 1.4); P.push(...e.p.toArray()); N.push(...e.n.toArray()); T.push(u0 + (u1 - u0) * a, v0 + (v1 - v0) * b); if (i < nx && j < ny) { const k = j * (nx + 1) + i; I.push(k, k + 1, k + nx + 2, k, k + nx + 2, k + nx + 1); } }
+    const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); q.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); q.setAttribute('uv', new THREE.Float32BufferAttribute(T, 2)); q.setIndex(I); shop.geo('decal', q);
+  };
+  if (kind === 'accord') word('accord', 387, 956, .196, .0299); else word('euroR', 402, 749, .150, .030);
+}
+
 // number plates: long 520 × 110 or square 330 × 165, on a black holder
 export function buildPlates(shop, body, atlas, style) {
   const long = style === 'long', w = long ? .520 : .330, h = long ? .110 : .165;
   { const m = facing(D(-992, 0, 402), V(0, .03, -1)); shop.geo('black', rbox(w + .014, h + .014, .012, .004, 1), place(V(0, 0, -.0035)).premultiply(m)); shop.geo('plate', atlas.card(long ? 'plateF' : 'plateFs', w, h), place(V(0, 0, .0032)).premultiply(m)); shop.geo('black', rbox(.16, .05, .05, .006, 1), place(V(0, 0, -.034)).premultiply(m)); }
-  { const p = surf(body.probe, at.end, long ? 842 : 829, 9).p, m = facing(p, V(0, .06, 1)); shop.geo('black', rbox(w + .012, h + .012, .008, .004, 1), m); shop.geo('plate', atlas.card(long ? 'plateR' : 'plateRs', w, h), place(V(0, 0, .0052)).premultiply(m)); }
+  // the rear one leans back in its recess, top edge tucked under the lid
+  { const m = facing(long ? D(3617, 0, 801) : D(3602, 0, 864), V(0, .2, 1)); shop.geo('black', rbox(w + .012, h + .012, .008, .004, 1), m); shop.geo('plateLit', atlas.card(long ? 'plateR' : 'plateRs', w, h), place(V(0, 0, .0052)).premultiply(m)); shop.geo('black', rbox(.17, .07, .03, .004, 1), place(V(0, 0, -.017)).premultiply(m));
+    for (const f of [-1, 1]) shop.geo('posBulb', rbox(.046, .006, .016, .002, 1), place(D(3588, f * 74, 953), .2)); }
 }

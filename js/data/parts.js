@@ -168,12 +168,14 @@ export const PARTS = [
     { id: 'oem', name: '原廠後泵把', note: '' },
     { id: 'kit', name: '同色後包圍', note: '兩邊開位，尾喉外露。', fx: s => { s.aero.clR += .015; } },
     { id: 'carbon', name: '碳纖擴散器', note: '', fx: s => { s.aero.clR += .05; s.aero.cd -= .003; } },
+    { id: 'arch', name: '同色下擾流', note: '凸線圍住成個車尾，尾喉喺圓拱位出。', fx: s => { s.aero.clR += .01; } },
   ] },
   { id: 'wing', group: 'body', name: '尾翼', view: 'rear', options: [
     { id: 'oem', name: '無尾翼', note: '' },
     { id: 'lip', name: '鴨尾', note: '貼住尾箱蓋。', fx: s => { s.aero.clR += .05; s.aero.cd += .004; } },
     { id: 'mid', name: '同色高腳尾翼', note: '', fx: all(kg(3, 0), s => { s.aero.clR += .11; s.aero.cd += .012; }) },
     { id: 'gt', name: '碳纖 GT 尾翼', note: '高速彎貼地好多，直路慢少少。', fx: all(kg(5, 0), s => { s.aero.clR += .30; s.aero.cd += .035; }) },
+    { id: 'edge', name: '尾箱唇', note: '薄薄一條，貼住尾箱蓋邊。', fx: s => { s.aero.clR += .025; s.aero.cd += .001; } },
   ] },
   { id: 'hood', group: 'body', name: '車頭蓋', view: 'front', options: [
     { id: 'oem', name: '原廠鋼蓋', note: '' },
@@ -183,6 +185,7 @@ export const PARTS = [
   { id: 'badge', group: 'body', name: 'H 標', view: 'front', options: [
     { id: 'chrome', name: '原廠鍍鉻', note: '' },
     { id: 'red', name: '紅底 H 標', note: '' },
+    { id: 'accord', name: '紅底 H 標＋ACCORD 字', note: 'ACCORD 字喺右尾燈上面，冇 euroR 字。' },
   ] },
   { id: 'lamp', group: 'body', name: '頭燈色溫', view: 'front', swatch: true, options: [
     { id: 'hid', name: '4300K 原廠', c: '#fff3dc' },
@@ -226,6 +229,12 @@ export const PARTS = [
   { id: 'gauge', group: 'cabin', name: '錶板', view: 'cabin', options: [
     { id: 'oem', name: '原廠紅光錶', note: '' },
     { id: 'sweep', name: '開機掃針', note: '開匙嗰下，啲針行到盡再返零。' },
+  ] },
+
+  // newer parts go at the end: shared links count parts by position
+  { id: 'fog', group: 'body', name: '霧燈色', view: 'front', swatch: true, options: [
+    { id: 'white', name: '白', c: '#ffe9c4' },
+    { id: 'yellow', name: '黃', c: '#ffbe1c' },
   ] },
 ];
 
