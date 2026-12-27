@@ -7,6 +7,8 @@ import { Traffic } from './traffic.js';
 import { Electrics } from './electrics.js';
 
 const DT = .001, ORDER = [-1, 0, 1, 2, 3, 4, 5, 6];
+// the outline of the car: which axle, metres past it, metres to the left. SIDE is half its width
+const SIDE = .88, CORNERS = [[1, .90, .60], [1, .90, -.60], [1, .62, .87], [1, .62, -.87], [-1, -1.0, .62], [-1, -1.0, -.62], [-1, -.72, .87], [-1, -.72, -.87]];
 
 export class Session {
   // world (js/world/course.js): { road, spawn, lim or edges(s), lane or lanesAt(s), line?, ends?, open? }
@@ -14,7 +16,7 @@ export class Session {
   constructor({ spec, world, site = 'lane', mode = 'manual', steer = 'auto', lamps = 0, sweep = false, odo = 0 }) {
     this.world = world; this.site = site; this.car = new Vehicle(spec); this.box = new AutoClutch(); this.el = new Electrics({ lamps, sweep, odo }); this.events = [];
     this.input = { throttle: 0, brake: 0, clutch: 0, steer: 0, hand: 0 }; this.at = {}; this.p = {};
-    this.lim = world.lim ? [...world.lim] : [0, 0]; this.setMode(mode); this.steer = steer; this.traffic = world.traffic ? new Traffic(world) : null; this.me = { s: 0, d: 0, u: 0, len: 4.665, wid: 1.76 };
+    this.lim = world.lim ? [...world.lim] : world.edges(world.spawn.s, []); this.setMode(mode); this.steer = steer; this.traffic = world.traffic ? new Traffic(world) : null; this.me = { s: 0, d: 0, u: 0, len: 4.665, wid: 1.76 };
     this.reset();
   }
   setMode(m) { this.mode = m; this.box.reset(); this.drive = 1; }
@@ -25,7 +27,7 @@ export class Session {
   reset({ here = false, running = this.car.on } = {}) {
     const w = this.world, sp = w.spawn, s = here ? this.at.s ?? sp.s : sp.s, L = this.lanes(s), lane = here ? this.laneAt(this.at.d ?? sp.d, L) : sp.d;
     // off the hard shoulder and into the left lane once the car rolls
-    w.road.at(s, lane, this.p); this.laneD = this.laneAt(lane, L); this.line = lane; this.hold = L && Math.abs(lane - this.laneD) > 1 ? lane : null; this.told = false; this.car.reset({ x: this.p.x, z: this.p.z, yaw: this.p.yaw, running });
+    w.road.at(s, lane, this.p); this.laneD = this.laneAt(lane, L); this.line = lane; this.hold = L && Math.abs(lane - this.laneD) > 1 ? lane : null; this.told = false; this.turning = 0; this.car.reset({ x: this.p.x, z: this.p.z, yaw: this.p.yaw, running });
     this.hint = -1; this.locate(); this.hits = 0; this.wall = 0; this.scrape = 0; this.t = 0; this.idle = 0; this.swerve = 0; this.cranking = 0; this.wantFirst = false; this.el.reset(running); this.moveTo = null;
     this.run = { armed: true, on: false, t: 0, d: 0, t60: null, t100: null, t400: null, v400: null }; this.brk = null; this.out = 0;
     if (!here || !this.lap) this.lap = { on: false, done: false, t: 0, sector: 0, splits: [], hits: 0, last: this.at.s };
@@ -75,12 +77,18 @@ export class Session {
   // somebody behind would like to know which way the car is going
   move(to, d) { this.laneD = to; this.moveTo = to; if (!this.el.hazard && this.el.turn !== d && Math.abs(this.car.kmh) > 30) this.say('nosignal', { d }); }
 
-  // Steering that keeps to a line `d` metres across the road: turn as much as the road does a quarter of a second ahead,
-  // then a little more or less to close whatever gap and angle there is to the line
+  // which way along the road the car is meant to go. Route 9 and a timed run only go one way, elsewhere it is wherever the car points
+  get want() { const W = this.world; return W.lanesAt || W.line && this.steer === 'auto' ? 1 : this.dir; }
+  // Steering that keeps to a line `d` metres across the road: turn as much as the road does a quarter of a second ahead, then a
+  // little more or less to close whatever gap and angle there is to the line. It never asks for more than the tyres have: it goes
+  // back to the line no faster than it can straighten up again, and holds the front wheels where they still bite.
   follow(d) {
-    const c = this.car, s = c.s, o = this.at, v = Math.max(1, Math.abs(c.u)), q = this.dir, D = this.world.lanesAt ? d : d * q, p = this.world.road.at(o.s + q * v * .25, 0, this.p), bend = q * p.k / (1 - p.k * D), ld = clamp(v * .5, 5, 60);
-    const e = c.yaw + Math.atan2(c.v, Math.max(3, c.u)) - o.yaw - (q < 0 ? Math.PI : 0), k = bend + 2 * ((D - o.d) * q + ld * Math.sin(e)) / (ld * ld), lock = s.steer.lock * Math.PI / 180;
-    return clamp((Math.atan(s.L * k) + v * v * k * .0042 + (v * k + c.r) * .035) / lock, -1, 1);
+    const W = this.world, c = this.car, s = c.s, o = this.at, v = Math.max(1, Math.abs(c.u)), q = this.want, D = W.lanesAt ? d : d * q, p = W.road.at(o.s + q * v * .25, 0, this.p), bend = q * p.k / (1 - p.k * D), ld = clamp(v * .5, 5, 60), A = s.tyre.mu * c.road.mu * G;
+    let e = c.yaw + Math.atan2(c.v, Math.max(3, c.u)) - o.yaw - (q < 0 ? Math.PI : 0); e = Math.atan2(Math.sin(e), Math.cos(e)); const y = (D - o.d) * q, back = Math.sign(y) * Math.min(Math.abs(y) / ld, Math.sqrt(.8 * A * Math.abs(y)) / v, .5), most = 1.04 * A / (v * v);
+    // facing the wrong way: round through the side of the road with more room
+    if (Math.abs(e) > 1.9) this.turning ||= o.d > (this.lim[0] + this.lim[1]) / 2 ? 1 : -1; else if (Math.abs(e) < 1.2) this.turning = 0;
+    const k = clamp(bend + 2 * (back + (this.turning || Math.sin(e))) / ld, -most, most), lock = s.steer.lock * Math.PI / 180, path = c.u > 5 ? Math.atan2(c.v + c.r * s.a, c.u) : 0, bite = c.u > 5 ? .155 : 9;
+    return clamp(clamp(Math.atan(s.L * k) + v * v * k * .0042 + (v * k + c.r) * .035, -path - bite, -path + bite) / lock, -1, 1);
   }
   steering(dt) {
     const c = this.car, s = c.s, v = Math.abs(c.u), lock = s.steer.lock * Math.PI / 180, room = clamp(Math.atan(s.L * 1.3 * s.tyre.mu * G / Math.max(v * v, 1)) + .075, 0, lock) / lock;
@@ -112,19 +120,29 @@ export class Session {
     this.el.update(dt, c); for (const k of this.el.ev.splice(0)) this.say('switch', { k });
   }
 
-  // the rail: lose the speed going into it, scrub along it, get turned back to the road
+  // The rail and the concrete: whichever corner of the car gets there first is stopped, everything else keeps going, so a nose
+  // turned into the wall swings the tail round and a glancing touch straightens the car out. The wall also drags along the paint.
   barrier(dt) {
-    const c = this.car, o = this.at, W = this.world, [a, b] = W.edges ? W.edges(o.s, this.lim) : this.lim; this.scrape = Math.max(0, this.scrape - dt * 4); this.wall = Math.max(0, this.wall - dt); this.out = Math.max(0, this.out - dt);
+    const c = this.car, o = this.at, W = this.world, S = c.s, [a, b] = W.edges ? W.edges(o.s, this.lim) : this.lim; this.scrape = Math.max(0, this.scrape - dt * 4); this.wall = Math.max(0, this.wall - dt); this.out = Math.max(0, this.out - dt);
     if (W.ends) this.shut(W.ends);
-    const over = o.d < a ? o.d - a : o.d > b ? o.d - b : 0; if (!over) return;
+    const nx = -o.tz, nz = o.tx, sy = Math.sin(c.yaw), cy = Math.cos(c.yaw), n = -sy * nx - cy * nz, l = -cy * nx + sy * nz;      // how far across the road the nose and the left side point
+    const to = o.yaw + (this.want < 0 ? Math.PI : 0), e = Math.atan2(Math.sin(to - c.yaw), Math.cos(to - c.yaw));
     // where a slip road leaves there is no rail: the car is led back to the main road, nothing more
-    const soft = W.open?.(o.s, over > 0), push = soft ? clamp(over, -2.4 * dt, 2.4 * dt) : clamp(over, -.25, .25);
-    const nx = -o.tz, nz = o.tx, sy = Math.sin(c.yaw), cy = Math.cos(c.yaw); c.x -= nx * push; c.z -= nz * push;
-    let vx = -sy * c.u - cy * c.v, vz = -cy * c.u + sy * c.v; const vn = vx * nx + vz * nz, out = vn * Math.sign(over); if (out <= 0) return;
-    if (soft) { const to = o.yaw + (this.dir < 0 ? Math.PI : 0), k = Math.min(1, dt * 4), v = vn * k; c.u += (nx * sy + nz * cy) * v; c.v += (nx * cy - nz * sy) * v; c.yaw += Math.atan2(Math.sin(to - c.yaw), Math.cos(to - c.yaw)) * k; if (!this.out) this.say('exit'); this.out = 6; return; }
-    let vt = vx * o.tx + vz * o.tz; const loss = Math.min(Math.abs(vt), out * .55 + 2.2 * dt); vt -= Math.sign(vt) * loss; const back = -vn * .18; vx = o.tx * vt + nx * back; vz = o.tz * vt + nz * back;
-    c.u = -vx * sy - vz * cy; c.v = -vx * cy + vz * sy; const to = o.yaw + (this.dir < 0 ? Math.PI : 0), e = Math.atan2(Math.sin(to - c.yaw), Math.cos(to - c.yaw)); c.yaw += e * Math.min(1, out * .16 + dt * 3); c.r = c.r * .3 + e * 1.2; for (let k = 0; k < 4; k++) c.w[k] = c.u / c.s.tyre.R;
-    this.scrape = Math.min(1, .25 + out * .3); if (out > 1.1 && !this.wall) { this.hits++; this.lap.hits++; this.say('hit', { hard: out }); } this.wall = .6;
+    const over = o.d < a ? o.d - a : o.d > b ? o.d - b : 0;
+    if (over && W.open?.(o.s, over > 0)) {
+      const push = clamp(over, -2.4 * dt, 2.4 * dt), out = (c.u * n + c.v * l) * Math.sign(over), k = Math.min(1, dt * 4); c.x -= nx * push; c.z -= nz * push; if (out <= 0) return;
+      c.u -= n * out * Math.sign(over) * k; c.v -= l * out * Math.sign(over) * k; c.yaw += e * k; if (!this.out) this.say('exit'); this.out = 6; return;
+    }
+    let deep = 0, px = 0, py = 0, sum = 0; for (const [end, x, y] of CORNERS) { const X = end * (end > 0 ? S.a : S.b) + x, d = o.d + X * n + y * l, q = d < a - SIDE ? d - a + SIDE : d > b + SIDE ? d - b - SIDE : 0; if (q) { if (Math.abs(q) > Math.abs(deep)) deep = q; const w = Math.abs(q) + .01; px += X * w; py += y * w; sum += w; } } px /= sum; py /= sum;
+    if (!deep || W.open?.(o.s, deep > 0)) return; const side = Math.sign(deep), push = clamp(deep, -.3, .3); if (Math.abs(e) > 1.9) this.turning = side; c.x -= nx * push; c.z -= nz * push;
+    // the blow at that corner: straight back from the wall, and against the sliding
+    const m = S.m, I = S.Izz, vx = c.u - c.r * py, vy = c.v + c.r * px, out = (vx * n + vy * l) * side, along = vx * l - vy * n; if (out > 0) {
+      const rn = px * l - py * n, rt = -px * n - py * l, j = (1 + clamp(.28 - out * .03, .06, .28)) * out / (1 / m + rn * rn / I), t = clamp(-along / (1 / m + rt * rt / I), -.34 * j, .34 * j), fx = -side * n * j + l * t, fy = -side * l * j - n * t, du = fx / m;
+      c.u += du; c.v += fy / m; c.r += (px * fy - py * fx) / I; for (let k = 0; k < 4; k++) c.w[k] = Math.max(0, c.w[k] + du / S.tyre.R);
+      this.scrape = Math.min(1, Math.max(this.scrape, (.22 + out * .3) * Math.min(1, (Math.abs(along) + out) / 4))); if (out > 1.1 && !this.wall) { this.hits++; this.lap.hits++; this.say('hit', { hard: out }); }
+    }
+    // nose against the wall and the foot still down: shuffle round until there is a way out
+    if (Math.abs(c.u) < 2.5 && c.ctl.throttle > .1 && Math.abs(e) > .12) c.yaw += clamp(this.turning ? -this.turning : e, -.8, .8) * dt; this.wall = .6;
   }
 
   // the road is closed at both ends with water barriers
@@ -146,7 +164,7 @@ export class Session {
       const f = Math.sign(ds) || 1, close = (me.u - qu) * f; c.x -= o.tx * px * f; c.z -= o.tz * px * f; if (close <= 0) return; const dv = close * k * 1.12 * f; me.u -= dv; c.u -= dv * this.dir; c.v *= .5; for (let i = 0; i < 4; i++) c.w[i] = c.u / c.s.tyre.R; if (q.m !== Infinity) q.u = Math.max(0, q.u + dv * m / q.m * (q.dir ?? 1)); this.scrape = Math.min(1, .3 + close * .1);
       if (close > .8 && first) { this.hits++; this.lap.hits++; this.say('crash', { hard: close, ahead: f * this.dir > 0 }); } this.wall = .6;
     } else {                                                                                            // side by side
-      const f = Math.sign(dd) || 1, nx = -o.tz * f, nz = o.tx * f; c.x -= nx * py; c.z -= nz * py; const vn = (-sy * c.u - cy * c.v) * nx + (-cy * c.u + sy * c.v) * nz; if (vn > 0) { c.v += vn * (cy * nx - sy * nz) * 1.1; const to = o.yaw + (this.dir < 0 ? Math.PI : 0); c.yaw += Math.atan2(Math.sin(to - c.yaw), Math.cos(to - c.yaw)) * .3; c.r *= .4; c.u *= 1 - Math.min(.2, vn * .04); }
+      const f = Math.sign(dd) || 1, nx = -o.tz * f, nz = o.tx * f; c.x -= nx * py; c.z -= nz * py; const vn = (-sy * c.u - cy * c.v) * nx + (-cy * c.u + sy * c.v) * nz; if (vn > 0) { c.v += vn * (cy * nx - sy * nz) * 1.1; const to = o.yaw + (this.dir < 0 ? Math.PI : 0); c.r = c.r * .4 + Math.atan2(Math.sin(to - c.yaw), Math.cos(to - c.yaw)) * 2.2; c.u *= 1 - Math.min(.2, vn * .04); }
       this.scrape = Math.min(1, .3 + Math.abs(vn) * .3); if (vn > .5 && first) { this.hits++; this.lap.hits++; this.say('crash', { hard: vn, side: true }); } this.wall = .6;
     }
   }

@@ -32,6 +32,8 @@ export class Coach {
     if (c.on) this.stall = null; else if (!this.stall) this.L = null;
     // main beam with somebody in front
     if (s.el.high && s.others && s.t > (this.dim || 0) && s.others.some(o => { const g = s.traffic.gap(s.at.s, o.s); return g > 4 && g < 150; })) { this.dim = s.t + 40; this.say('warn', '收高燈', '前面有車，高燈會照盲人哋。', 2.8); }
+    // the wrong way down a road that only goes one way
+    this.wrong = s.world.lanesAt && s.dir < 0 && c.u > 3 ? (this.wrong || 0) + dt : 0; if (this.wrong > 1.5) { this.wrong = -9; this.say('bad', '行緊逆線', '睇住對面車，慢慢掉返轉頭。', 4); }
     // launches
     if (c.on && one && Math.abs(c.u) < .15 && !this.L) { this.L = { t: 0, E: 0, min: 1e4, go: false, s0: s.at.s, back: 0 }; }
     if (this.L) { const L = this.L; if (!one || !c.on) this.L = null; else { L.back = Math.min(L.back, (s.at.s - L.s0) * s.dir * Math.sign(c.gear)); if (c.locked && L.go && Math.abs(c.u) > .8) { const kJ = L.E / 1000; if (L.min < 700) { this.say('warn', '差啲死火', `轉數跌到 ${num(Math.round(L.min / 10) * 10)}。喺咬合點停耐少少，或者加少少油。`, 3.6); this.last = '拖轉'; } else if (kJ > 22 + slope * 160) { this.say('warn', '磨得太耐', `極子食咗 ${kJ.toFixed(0)} kJ，用咗 ${L.t.toFixed(1)} 秒。少啲油，放快少少。`, 3.6); this.last = '磨多咗'; } else { this.say('good', slope > .07 ? '斜路起步，靚！' : '起步乾淨', `${L.t.toFixed(1)} 秒，${kJ.toFixed(1)} kJ，最低 ${num(Math.round(L.min / 10) * 10)} 轉${L.back < -.25 ? `，溜後咗 ${(-L.back).toFixed(1)} 米` : ''}。`, 3.6); this.last = '乾淨'; if (s.mode === 'manual' && c.gear === 1) this.tickOff(slope > .07 && L.back > -.35 ? 'hill' : 'flat'); } this.L = null; } else if (c.tcap > 5 && !c.locked) { L.go = true; L.t += dt; L.E += Math.abs(c.tc * c.slipC) * dt; L.min = Math.min(L.min, rpm); } } }
