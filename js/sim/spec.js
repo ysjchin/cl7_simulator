@@ -44,7 +44,7 @@ export function buildSpec(build = stockBuild()) {
     tyre: { mu: 1.0, w: CAR.tyre.w, alphaP: .158, kappaP: .11, loadSens: .10, crr: .0115 },
     wheelInertia: 1.0, rim: CAR.wheel.r, rimWidth: CAR.wheel.w,
     brake: { torque: 6300, bias: .74, fade: 420, heatF: 6500, heatR: 3800, cool: 1 },
-    susp: { kF: 25500, kR: 24500, arbF: 27000, arbR: 17000, zeta: .32, drop: 0, camF: -.4, camR: -1.0, adjustable: false },
+    susp: { kF: 25500, kR: 24500, arbF: 30000, arbR: 19000, zeta: .32, drop: 0, camF: -.4, camR: -1.0, adjustable: false },
     aero: { cd: CAR.cd, area: CAR.area, clF: -.03, clR: -.05 },    // cl > 0 pushes the car down
     steer: { ratio: CAR.steerRatio, lock: CAR.steerLock },
     shiftTime: .32, speedLimit: CAR.topSpeedLimiter,

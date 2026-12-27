@@ -1,6 +1,12 @@
 import * as THREE from '../../vendor/three/three.module.min.js';
 import { TAIL } from './body.js';
 
+// Shade that falls on the car alone: a tunnel, a bridge, a row of trees. One pair of numbers shared by every part of it
+export const LIGHT = { uSun: { value: 1 }, uSky: { value: 1 } };
+const shaded = sh => {
+  Object.assign(sh.uniforms, LIGHT); const body = THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight ); directLight.color *= uSun;').replace('irradiance += getHemisphereLightIrradiance(', 'irradiance += uSky * getHemisphereLightIrradiance(');
+  sh.fragmentShader = 'uniform float uSun, uSky;\n' + sh.fragmentShader.replace('#include <lights_fragment_begin>', body);
+};
 const std = o => new THREE.MeshStandardMaterial(o), phy = o => new THREE.MeshPhysicalMaterial(o);
 
 function canvasTex(w, h, draw, { srgb = true, repeat = null } = {}) {
@@ -130,6 +136,7 @@ export function makeMaterials(atlas) {
     caliper: phy({ color: '#7d8186', roughness: .4, metalness: .2, clearcoat: .5 }),
     caliperRaw: std({ color: '#7d8186', roughness: .5, metalness: .4 }),
   };
+  for (const m of Object.values(M)) if (m.isMeshStandardMaterial) m.onBeforeCompile = shaded;
   return M;
 }
 export { canvasTex };

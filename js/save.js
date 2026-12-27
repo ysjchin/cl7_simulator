@@ -4,7 +4,7 @@ import { PARTS, TUNE, PRESETS, stockBuild, presetBuild } from './data/parts.js';
 const KEY = 'cl7.v1';
 export const SHEETS = [{ id: 'white', name: '白單' }, { id: 'yellow', name: '黃單' }, { id: 'pink', name: '紅單' }];
 export const DEFAULTS = {
-  mode: 'manual', site: 'lane', slope: 0, view: 'cabin', shift: 'both', dir: 'right', lever: 'right', pedals: 'spring', steerBy: 'auto', sense: 1, quality: 'auto', sound: true, vol: .8, chime: true, night: false, trace: true, coach: true, traffic: true, line: true,
+  mode: 'manual', site: 'lane', slope: 0, view: 'cabin', shift: 'both', dir: 'right', lever: 'right', pedals: 'spring', steerBy: 'auto', sense: 1, quality: 'auto', sound: true, vol: .8, chime: true, night: false, trace: true, coach: true, traffic: true, line: true, from: 'tolo', back: false,
 };
 // Hong Kong personalised marks: up to eight characters counting blanks, no doubled blank, I and O read as 1 and 0, no Q
 export function plateText(v) { return String(v || '').toUpperCase().replace(/I/g, '1').replace(/O/g, '0').replace(/[^A-Z0-9 ]|Q/g, '').replace(/ {2,}/g, ' ').replace(/^ /, '').slice(0, 8); }

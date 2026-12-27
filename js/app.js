@@ -14,6 +14,8 @@ import { Vehicle } from './sim/vehicle.js';
 import { measure, onPaper } from './sim/bench.js';
 import { stockBuild } from './data/parts.js';
 import { load, save, flush, toCode, fromCode } from './save.js';
+import { loadMap } from './world/sites.js';
+import { STARTS } from './data/places.js';
 
 // ---- measuring a build off the main thread, or on it where workers are not allowed ------------------
 class Bench {
@@ -21,11 +23,12 @@ class Bench {
   run(build, f) { const b = JSON.parse(JSON.stringify(build)), id = ++this.id, slow = () => setTimeout(() => f(measure(b)), 30); if (!this.w) return slow(); const g = o => f(o); g.again = slow; this.cb.set(id, g); this.w.postMessage({ id, build: b }); }
 }
 
+const frames = async n => { for (let i = 0; i < n; i++) await new Promise(r => { const t = setTimeout(r, 400); requestAnimationFrame(() => { clearTimeout(t); r(); }); }); };
 const STILL = { on: false, crank: 0, u: 0, ctl: { steer: 0, hand: 1 } };                                   // the car in the workshop with nobody at the pedals
 
 class Drive {
   constructor(app) {
-    const st = app.st, S = st.set; this.app = app; this.world = app.stage.drive(S.site, { slope: S.site === 'lane' ? S.slope : 0, traffic: S.traffic, night: S.night }); app.stage.view = CAMS.includes(S.view) ? S.view : 'cabin';
+    const st = app.st, S = st.set; this.app = app; this.world = app.stage.drive(S.site, { slope: S.site === 'lane' ? S.slope : 0, traffic: S.traffic, night: S.night, from: S.from, back: S.site === 'touge' && S.back }); app.stage.view = CAMS.includes(S.view) ? S.view : 'cabin';
     this.s = new Session({ spec: app.stage.spec, world: this.world, site: S.site, mode: S.mode, steer: this.steer(S), sweep: app.sweep, odo: st.odo, lamps: this.world.sky.p.lights ? 2 : 0 }); this.best = st.best[st.sheet] ||= {}; this.coach = new Coach(this.s, st.done, id => { app.save(); this.hud.pop('✓'); note(`練習完成：${DRILLS.find(d => d.id === id).name}`); });
     this.hud = new Hud(this.s, this.coach, S, this.best, { menu: () => app.pause(), camera: () => this.camera(), sound: () => { S.sound = !S.sound; app.applySettings(); app.save(); }, sw: (k, on) => this.sw(k, on), lamps: () => app.pause(lampsPane) });
     this.ctl = new Controls(this.s, S, { gear: (why, g) => { if (!why && S.mode !== 'auto') app.sound.event('clunk'); void g; }, menu: () => app.pause(), camera: () => this.camera(), start: why => { if (why === 'clutch') this.coach.say('warn', '踩低極子先', '入咗波，要踩盡極子先著到車。', 2.4); }, big: t => this.hud.pop(t), lane: d => this.s.shiftLane(d), sw: (k, on) => this.sw(k, on) });
@@ -51,8 +54,8 @@ class Drive {
       if (e.type === 'switch') { if (app.st.set.chime || !['tick', 'tock', 'chime'].includes(e.k)) snd.event(e.k); continue; }
       coach.event(e); if (e.type === 'grind') snd.event('grind'); else if (e.type === 'hit' || e.type === 'crash') { snd.event('hit'); } else if (e.type === 'gear' && s.mode === 'auto') snd.event('click');
       else if (e.type === 't100' && s.site !== 'lane') { const n = this.record('t100', e.t); if (s.site !== 'highway') continue; coach.say('good', `0–100：${e.t.toFixed(2)} 秒`, n ? '新紀錄。' : `最快 ${this.best.t100.toFixed(2)} 秒。`, 3); } else if (e.type === 't400' && s.site === 'highway') { const n = this.record('t400', e.t); coach.say('good', `0–400：${e.t.toFixed(2)} 秒`, `尾速 ${e.v.toFixed(0)} km/h。${n ? '新紀錄。' : `最快 ${this.best.t400.toFixed(2)} 秒。`}`, 5); }
-      else if (e.type === 'b100') { this.hud.b100 = e.d; const n = s.site === 'highway' && this.record('b100', e.d); coach.say('good', `100–0：${e.d.toFixed(1)} 米`, `用咗 ${e.t.toFixed(1)} 秒。${n ? '新紀錄。' : ''}`, 4); } else if (e.type === 'lap') { this.hud.lastLap = e.t; const old = this.best.lap, clean = !e.hits, n = clean && this.record('lap', e.t); if (n) this.best.splits = e.splits; coach.say('good', `圈速 ${time(e.t)}`, !clean ? `撞過 ${e.hits} 次欄，唔計紀錄。` : n ? (old ? `快咗 ${(old - e.t).toFixed(2)} 秒，新紀錄。` : '第一個紀錄。') : `差 ${(e.t - old).toFixed(2)} 秒。`, 6); }
-      else if (e.type === 'split' && this.best.splits?.[e.n - 1]) { const d = e.t - this.best.splits[e.n - 1]; coach.say(d <= 0 ? 'good' : 'warn', `分段 ${e.n}`, `${d <= 0 ? '快' : '慢'} ${Math.abs(d).toFixed(2)} 秒。`, 3); }
+      else if (e.type === 'b100') { this.hud.b100 = e.d; const n = s.site === 'highway' && this.record('b100', e.d); coach.say('good', `100–0：${e.d.toFixed(1)} 米`, `用咗 ${e.t.toFixed(1)} 秒。${n ? '新紀錄。' : ''}`, 4); } else if (e.type === 'lap') { this.hud.lastLap = e.t; const k = this.hud.key, old = this.best[k], clean = !e.hits, n = clean && this.record(k, e.t); if (n) this.best[`${k}s`] = e.splits; coach.say('good', `到終點：${time(e.t)}`, `${!clean ? `撞過 ${e.hits} 次，唔計紀錄。` : n ? (old ? `快咗 ${(old - e.t).toFixed(2)} 秒，新紀錄。` : '第一個紀錄。') : `差 ${(e.t - old).toFixed(2)} 秒。`}前面封路，收慢停低。`, 7); }
+      else if (e.type === 'split') { const was = this.best[`${this.hud.key}s`]?.[e.n], d = e.t - was; coach.say(!(d > 0) ? 'good' : 'warn', `${e.name}：${time(e.t)}`, was ? `${d <= 0 ? '快' : '慢'} ${Math.abs(d).toFixed(2)} 秒。` : '', 3.4); }
     }
     coach.update(dt); this.hud.update(dt); const g = app.stage, o = g.free; snd.frame(s.car, g.view, { scrape: s.scrape, ang: g.view === 'orbit' && o ? o.yaw : Math.PI, horn: s.el.horn }); g.frame(dt, s);
   }
@@ -71,6 +74,7 @@ class App {
       let was = 0; try { was = +sessionStorage.cl7again || 0; sessionStorage.cl7again = Date.now(); } catch { was = Date.now(); }
       if (Date.now() - was > 60000) { flush(this.st); location.reload(); } else { this.lost = false; this.wake(); }
     });
+    setTimeout(() => { if (this.st.set.site !== 'lane') loadMap(this.st.set.site, this.st.set.back).catch(() => {}); }, 2500);           // have the road ready before anyone asks for it
     this.last = performance.now(); requestAnimationFrame(t => this.loop(t)); const m = /^#b=(.+)$/.exec(location.hash), b = m && fromCode(m[1]); if (b) { history.replaceState(null, '', location.pathname + location.search); gotPane(this, b); }
   }
   get sweep() { return this.st.builds[this.st.sheet].parts.gauge === 'sweep'; }
@@ -97,15 +101,27 @@ class App {
   crank() { this.priming = 0; this.idle = new Vehicle(this.stage.spec); this.idle.ctl.hand = 1; this.idle.start(); this.go = 0; }
   rev(v) { this.go = v; this.wake(); }
   // ---- road
-  drive() {
-    // iOS only grants the motion sensor while the tap is still being handled, so ask before the slow part
-    const ask = this.st.set.steerBy === 'tilt' && !tilt.on ? tilt.ask() : null; document.activeElement?.blur?.(); if (this.idle || this.priming) this.ignition(); this.dying = null; this.el.turnKey(0); this.el.ev.length = 0; this.sound.hush(); this.screen = 'drive'; this.paused = false; this.garage.root.remove(); document.body.dataset.screen = 'drive'; this.d = new Drive(this); document.body.append(this.d.root); this.resize(); this.sound.unlock(); this.awake(); this.last = performance.now(); ask?.then(ok => { if (!ok) { this.st.set.steerBy = 'auto'; this.d?.settings(); note('陀螺儀未允許，改咗用自動跟線。'); } });
+  // from the workshop, or from a road already being driven (turning round, joining somewhere else)
+  async drive() {
+    if (this.going) return; this.going = true;
+    // iOS only grants the motion sensor while the tap is still being handled, so ask before anything slow
+    const S = this.st.set, ask = S.steerBy === 'tilt' && !tilt.on ? tilt.ask() : null, sign = this.cover(S); document.activeElement?.blur?.(); this.sound.unlock(); this.sound.hush();
+    try { await Promise.all([loadMap(S.site, S.back), frames(2)]); } catch { sign.remove(); this.going = false; note('地圖載入唔到。睇下部機有冇上到網，再試多次。'); return; }
+    if (this.d) this.stop(); else { if (this.idle || this.priming) this.ignition(); this.dying = null; this.el.turnKey(0); this.el.ev.length = 0; this.garage.root.remove(); }
+    this.screen = 'drive'; this.paused = false; document.body.dataset.screen = 'drive'; this.d = new Drive(this); document.body.append(this.d.root, sign); this.resize(); this.awake(); this.last = performance.now(); this.going = false;
+    // the sign stays up until the first pictures of the road are ready
+    await frames(3); sign.classList.add('off'); setTimeout(() => sign.remove(), 260); this.last = performance.now();
+    ask?.then(ok => { if (!ok) { S.steerBy = 'auto'; this.d?.settings(); note('陀螺儀未允許，改咗用自動跟線。'); } });
   }
+  // a road sign over the screen while the next place is being laid out
+  cover(S) { const p = STARTS.find(p => p.id === S.from) || STARTS[0], [bg, a, b] = S.site === 'highway' ? [p.lim < 80 ? 'b' : 'g', p.road, `${p.name}上路`] : S.site === 'touge' ? ['b', '荃錦公路', S.back ? '石崗往荃灣' : '荃灣往石崗'] : ['b', '訓練斜路', S.slope ? `斜度 ${Math.round(S.slope * 100)}%` : '平路'], e = h('div', { class: 'cover', role: 'status' }, h('div', { class: 'board', 'data-bg': bg }, h('b', {}, a), h('span', {}, b), S.site === 'highway' ? h('i', {}, '9') : null)); document.body.append(e); return e; }
+  // out of the car: keep the kilometres
+  stop() { this.st.odo = this.el.base = this.d.s.el.odo; this.d.end(); this.d = null; this.save(); }
   pause(show = pausePane) { if (this.paused || this.screen !== 'drive') return; this.paused = true; this.d.ctl.paused = true; this.d.s.el.horn = false; this.sound.hush(); this.slip = show === lampsPane ? lampsPane(this, { from: this.d.s, onclose: () => this.resume() }) : pausePane(this, this.d); }
   // the warning-light pane opened from a menu rather than from the dials
   lamps() { this.sound.unlock(); return lampsPane(this, { from: this.d?.s }); }
   resume() { this.paused = false; if (this.d) this.d.ctl.paused = false; this.last = performance.now(); }
-  toGarage() { if (this.d) { this.st.odo = this.el.base = this.d.s.el.odo; this.d.end(); this.d = null; this.save(); } tilt.stop(); this.lock?.release?.().catch(() => {}); this.lock = null; this.screen = 'garage'; this.paused = false; document.body.dataset.screen = 'garage'; document.body.append(this.garage.root); this.stage.garage(); this.home(); this.resize(); }
+  toGarage() { if (this.d) this.stop(); tilt.stop(); this.lock?.release?.().catch(() => {}); this.lock = null; this.screen = 'garage'; this.paused = false; document.body.dataset.screen = 'garage'; document.body.append(this.garage.root); this.stage.garage(); this.home(); this.resize(); }
   async awake() { if (this.screen !== 'drive') return; try { this.lock = await navigator.wakeLock?.request('screen'); } catch { /* not allowed right now */ } }
   applySettings() { const S = this.st.set; this.sound.vol = S.vol; if (this.sound.on !== S.sound) this.sound.setOn(S.sound); if (this.stage.quality !== S.quality) { this.stage.setQuality(S.quality); this.wake(); } this.d?.settings(); }
   save() { save(this.st); }

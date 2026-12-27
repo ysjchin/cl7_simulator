@@ -22,7 +22,10 @@ export class Coach {
     if (e.type === 'gear' && e.g !== 0) { const c = this.s.car; this.down = e.g > 0 && e.g < this.was; if (Math.abs(c.u) > 2) this.J = { arm: true }; if (e.g === 3 && this.vt) this.tickOff('vtec'); this.vt = false; this.was = e.g; }
     if (e.type === 'crash') this.say('bad', '撞車', e.side ? '打橫擦到隔籬架車。轉線前望清楚。' : e.ahead ? '撞到前面架車，留多啲車距。' : '俾後面架車撞到。', 2.6);
     if (e.type === 'nosignal' && this.s.t > (this.nosig || 0)) { this.nosig = this.s.t + 45; this.say('warn', '未打燈', '轉線之前先打指揮燈，望鏡，再過。', 2.8); }
-    if (e.type === 'hit') this.say('bad', '撞欄', '入彎前收慢啲，望實彎位出口。', 2.4);
+    if (e.type === 'hit') { if (e.end) this.say('bad', '前面封路', '呢條路行到呢度為止。想行返轉頭，撳暫停再揀「掉頭」。', 4); else this.say('bad', '撞欄', '入彎前收慢啲，望實彎位出口。', 2.4); }
+    if (e.type === 'merge') this.say('', '左線就完', '打右燈，見有位就過隔籬線。', 3);
+    if (e.type === 'exit') this.say('warn', '支路未開放', '跟返主線行，前面仲有路。', 2.6);
+    if (e.type === 'line') this.say('good', '開始計時', '行到終點先停錶。', 2.4);
   }
   update(dt) {
     const s = this.s, c = s.car, rpm = c.rpm, e = c.engaged, one = c.gear === 1 || c.gear === -1, slope = s.world.road.slope || 0; this.ax += (c.ax - this.ax) * Math.min(1, dt / .035);
@@ -46,6 +49,7 @@ export class Coach {
     if (c.crank > 0) return { title: '打緊著', text: '啱啱著車轉數會高少少，好快跌返落嚟。' };
     if (!c.on) { const q = this.stall; return q ? { cls: 'bad', title: '死火', text: (q.hand ? '手掣未放就鬆極子。' : q.braking ? '剎停之前要踩極子。' : q.moving ? '轉數跌得太低，早啲踩極子或者落波。' : '極子放得太快。揸住 1,500 轉左右，咬合點停一停先再放。') + (m ? '踩低極子，撳「著車」再嚟。' : '撳「著車」再嚟。') } : { title: '未著車', text: m ? '踩低極子（向下拖），撳「著車」。' : '撳「著車」就行得。' }; }
     if (c.cut) return { cls: 'warn', title: '斷油', text: `到咗 ${lim} 轉，轉高一個波。` }; if (c.spinning) return { cls: 'warn', title: '前轆空轉', text: '車呔食唔住。收少少油，或者放慢啲極子。' };
+    if (s.world.map?.tunnel?.(s.at.s) && !s.el.out.low && kmh > 15) return { cls: 'warn', title: '入隧道', text: '隧道入面要開大燈。' };
     if (s.world.sky?.p.lights && !s.el.out.low && kmh > 15) return { cls: 'warn', title: '未開大燈', text: '天黑，開返大燈先睇到路，人哋先見到你。' };
     if (c.gear > 0 && c.u < -.3) return { cls: 'bad', title: '溜後', text: '搵到咬合點頂住架車，先好放掣。' }; if (s.input.hand && c.gear && (e > .25 || !m)) return { cls: 'warn', title: '手掣未放', text: Math.abs(c.u) < .3 && m ? '到咗咬合點、有油？放手掣，繼續慢慢放極子。' : '你拉住手掣行緊。' };
     if (c.heat > 220) return { cls: 'bad', title: '極子過熱', text: '半極子太耐。少啲油，快啲放晒佢。' }; if (!m) return { title: c.gear === 0 ? '空波' : c.gear < 0 ? '後波' : `${c.gear} 波`, text: c.gear === 0 ? '入波先行得。' : c.vtecOn ? 'VTEC 開咗，高角度凸輪接手。' : `${kmh} km/h` };

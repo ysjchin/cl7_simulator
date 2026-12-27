@@ -1,13 +1,12 @@
 // The practice street: an old uphill road with a masonry wall and banyans on the left, workshops on the
 // right. A 60 m piece repeats for ever, sheared to whatever gradient is asked for.
 import * as THREE from '../../vendor/three/three.module.min.js';
-import { LANE } from './sites.js';
 import { asphalt, paving, masonry, facades, facadeLights, foliage, texture, rng, FONT, ZH, canvas } from './paint.js';
 import { poolMat, glows, studs } from './night.js';
 import { lam, basic, merge, tint, instances, treeCards } from './build.js';
 import { loadProps, put } from './props.js';
 
-const P = LANE.period, COPIES = 7, HALF = 3.7;
+const P = 60, COPIES = 7, HALF = 3.7;
 const plane = (w, h, u = 1, v = 1, u0 = 0, v0 = 0) => { const g = new THREE.PlaneGeometry(w, h), U = g.attributes.uv; for (let i = 0; i < U.count; i++) U.setXY(i, u0 + U.getX(i) * u, v0 + U.getY(i) * v); return g; };
 const box = (w, h, d, c, x, y, z, dy = .12) => tint(new THREE.BoxGeometry(w, h, d).translate(x, y, z), c, dy);
 export function buildLane({ slope = 0, night = false } = {}) {

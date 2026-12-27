@@ -6,7 +6,7 @@ import { EngineSynth } from './synth.js';
 const unit = v => Math.min(1, Math.max(0, v));
 export function tyreNoise(c) {
   const o = { sqL: 0, sqR: 0, lock: 0, bear: 1, scrub: 0, abs: c.absOn ? 1 : 0 }, kp = c.s.tyre.kappaP; if (Math.hypot(c.u, c.v) < 2.5 && !c.spinning) return o; let W = 0, lock = 0, bear = 0;
-  for (let i = 0; i < 4; i++) { const sl = c.slip[i], w = Math.min(2, c.fz[i] / 3600); if (w < .07) continue; const q = unit((sl - (c.absOn && i < 2 ? .62 : .80)) / .75) * Math.min(1, Math.sqrt(w)), k = i & 1 ? 'sqR' : 'sqL'; o[k] = Math.max(o[k], q); o.scrub = Math.max(o.scrub, unit((sl - .32) / .6) * Math.min(1, w) * Math.min(1, Math.abs(c.u) / 12)); W += q; lock += q * unit(Math.abs(c.kap[i]) / kp / Math.max(.2, sl)); bear += q * w; }
+  for (let i = 0; i < 4; i++) { const sl = c.slip[i], w = Math.min(2, c.fz[i] / 3600); if (w < .07) continue; const q = unit((sl - (c.absOn && i < 2 ? .62 : .80)) / .75) * Math.min(1, w), k = i & 1 ? 'sqR' : 'sqL'; o[k] = Math.max(o[k], q); o.scrub = Math.max(o.scrub, unit((sl - .32) / .6) * Math.min(1, w) * Math.min(1, Math.abs(c.u) / 12)); W += q; lock += q * unit(Math.abs(c.kap[i]) / kp / Math.max(.2, sl)); bear += q * w; }
   if (W > 0) { o.lock = lock / W; o.bear = bear / W; } return o;
 }
 

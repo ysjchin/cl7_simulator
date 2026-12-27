@@ -29,12 +29,12 @@ function stripe(g, x, y, w, h, colour, r, wear = .12) {
 }
 
 // asphalt. `lines`: [centre m, width m, colour, dash m, gap m], 0 = left edge of the strip
-export function asphalt({ width, length, px = 1024, py = 1024, lines = [], tracks = [], gutter = 0, base = [102, 103, 106], seed = 3 }) {
+export function asphalt({ width, length, px = 1024, py = 1024, lines = [], tracks = [], gutter = 0, base = [102, 103, 106], cracks = 5, seed = 3 }) {
   return canvas(px, py, (g, w, h) => {
     const r = rng(seed), kx = w / width, ky = h / length;
     ground(g, w, h, base, { blotch: [[7, 7, 14], [23, 23, 10], [90, 90, 9]], grain: 15, seed });
     for (const [x, half] of tracks) { const l = g.createLinearGradient((x - half) * kx, 0, (x + half) * kx, 0); l.addColorStop(0, 'rgba(38,39,42,0)'); l.addColorStop(.5, 'rgba(38,39,42,.20)'); l.addColorStop(1, 'rgba(38,39,42,0)'); g.fillStyle = l; g.fillRect((x - half) * kx, 0, half * 2 * kx, h); }
-    g.strokeStyle = 'rgba(28,28,31,.6)'; g.lineWidth = 1.6; for (let i = 0; i < 5; i++) { let x = r() * w, y = r() * h; g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 9; k++) { x += (r() - .5) * 60; y += r() * 26; g.lineTo(x, y); } g.stroke(); }
+    g.strokeStyle = 'rgba(28,28,31,.6)'; g.lineWidth = 1.6; for (let i = 0; i < cracks; i++) { let x = r() * w, y = r() * h; g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 9; k++) { x += (r() - .5) * 60; y += r() * 26; g.lineTo(x, y); } g.stroke(); }
     if (gutter) for (const s of [0, 1]) { const a = s ? w - gutter * kx : 0, gw = gutter * kx; g.fillStyle = 'rgba(150,148,140,.75)'; g.fillRect(a, 0, gw, h); g.fillStyle = 'rgba(40,38,34,.35)'; for (let i = 0; i < 260; i++) g.fillRect(a + r() * gw, r() * h, 2 + r() * 7, 1 + r() * 3); g.fillStyle = 'rgba(60,60,58,.6)'; for (let y = 0; y < h; y += h / 4) g.fillRect(a, y, gw, 2); }
     for (const [c, lw, colour, dash = 0, gap = 0] of lines) { const x = (c - lw / 2) * kx; if (!dash) stripe(g, x, 0, lw * kx, h, colour, r); else for (let y = 0; y < length - .01; y += dash + gap) stripe(g, x, y * ky, lw * kx, dash * ky, colour, r); }
   });

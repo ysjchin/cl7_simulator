@@ -10,7 +10,7 @@ const SW = [['lamps', 'small', '熄燈'], ['high', 'high', '高燈'], ['fog', 'f
 export class Hud {
   // hooks: menu(), camera(), sound(), sw(name, down), lamps()
   constructor(session, coach, set, best, hooks) {
-    this.s = session; this.c = coach; this.set = set; this.best = best; this.txt = {}; this.r = 0;
+    this.s = session; this.c = coach; this.set = set; this.best = best; this.key = set.back ? 'twb' : 'tw'; this.txt = {}; this.r = 0;
     this.tach = h('canvas', { class: 'tach', role: 'img', 'aria-label': '轉數錶' }); this.kmh = h('b', {}, '0'); this.gearEl = h('div', { class: 'gearno', 'aria-label': '波檔' }, 'N');
     this.strip = h('div', { class: 'strip' }, this.gearEl, this.tach, h('div', { class: 'kmh' }, this.kmh, h('small', {}, 'km/h')));
     this.ct = h('strong', {}); this.cx = h('span', {}); this.coach = h('p', { class: 'coach', role: 'status', 'aria-live': 'polite' }, this.ct, this.cx);
@@ -18,9 +18,15 @@ export class Hud {
     const ic = d => h('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true', html: d }); this.sndB = tap(h('button', { class: 'ib', 'aria-label': '聲音' }), hooks.sound); this.ic = ic;
     this.top = h('div', { class: 'top' }, tap(h('button', { class: 'ib', 'aria-label': '暫停' }, ic('<path d="M8 5v14M16 5v14"/>')), hooks.menu), tap(h('button', { class: 'ib', 'aria-label': '轉鏡頭' }, ic('<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.4"/>')), hooks.camera), this.sndB);
     this.turn = [['left', '左指揮燈'], ['right', '右指揮燈']].map(([k, n]) => tap(h('button', { class: `turn ${k}`, 'aria-label': n, 'aria-pressed': 'false' }, symbol(k)), () => hooks.sw(k, true))); this.lampB = tap(h('button', { class: 'lit', hidden: true }), hooks.lamps);
-    this.over = h('div', { class: 'over' }, this.trace, this.top, this.clock, h('div', { class: 'mid' }, this.lampB, this.warn), this.big, ...this.turn); this.sound(set.sound);
+    this.over = h('div', { class: 'over' }, this.trace, this.top, this.clock, h('div', { class: 'mid' }, this.lampB, this.warn), this.way = this.wayEl(), this.big, ...this.turn); this.sound(set.sound);
     this.sw = {}; this.tray = h('div', { class: 'tray', role: 'group', 'aria-label': '開關掣' }, SW.map(([k, i, t]) => { const l = h('span', {}, t), b = this.sw[k] = h('button', { 'data-k': k, 'aria-pressed': 'false' }, symbol(i), l); b.label = l; tap(b, () => hooks.sw(k, true)); if (k === 'horn') for (const n of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(n, () => hooks.sw(k, false)); return b; }));
     this.trayB = tap(h('button', { class: 'trayb', 'aria-expanded': 'false', 'aria-label': '開關掣' }, symbol('low')), () => this.openTray(!this.tray.dataset.open)); this.line2 = h('div', { class: 'line2' }, this.coach, this.tray, this.trayB); this.board = h('div', { class: 'hud' }, this.strip, this.line2); this.clockKind();
+  }
+  // which road this is, the limit, and the next way out
+  wayEl() { if (!this.s.world.nameAt) return null; const [i, b, n, u, d] = ['i', 'b', 'em', 'u', 's'].map(t => h(t)); i.className = 'lim'; this.wy = { i, b, n, u, d }; return h('div', { class: 'way' }, i, b, h('span', {}, n, u, d)); }
+  where() {
+    const w = this.s.world, y = this.wy; if (!y) return; const s = this.s.at.s, lim = w.limAt(s), q = this.s.dir > 0 ? w.next(s) : null, far = q && (q[0] >= 950 ? `${(q[0] / 1000).toFixed(1)} 公里` : `${Math.max(0, Math.round(q[0] / 50) * 50)} 米`);
+    this.put(y.i, 'w1', String(lim)); this.put(y.b, 'w2', w.nameAt(s)[0]); this.put(y.n, 'w3', q?.[1] ? `出口 ${q[1]}` : ''); this.put(y.u, 'w4', q ? q[2] : ''); this.put(y.d, 'w5', far || ''); const over = w.lanesAt && this.s.car.kmh > lim + 10 ? '1' : ''; if (over !== this.ov) { this.ov = over; this.way.dataset.over = over; }
   }
   openTray(on) { if (on) this.tray.dataset.open = 1; else delete this.tray.dataset.open; this.line2.dataset.open = on ? 1 : 0; this.trayB.setAttribute('aria-expanded', String(!!on)); this.trayB.replaceChildren(on ? this.ic('<path d="M6 6l12 12M18 6 6 18"/>') : symbol('low')); }
   // buttons and warning lights follow the electrics, not the finger
@@ -35,10 +41,10 @@ export class Hud {
 
   clockKind() {
     const s = this.s, row = (k, l) => { const v = h('b', {}, '–'); (this.ck ||= {})[k] = v; return h('div', {}, h('span', {}, l), v); }; this.ck = {}; const id = s.site;
-    this.clock.replaceChildren(...(id === 'touge' ? [row('now', '今圈'), row('last', '上圈'), row('best', '最快')] : id === 'highway' ? [row('t100', '0–100'), row('t400', '0–400'), row('b100', '100–0')] : s.mode === 'manual' ? [row('dr', '練習'), row('ls', '上次起步')] : [row('t60', '0–60')]));
+    this.clock.replaceChildren(...(id === 'touge' ? [row('now', '今次'), row('last', '上次'), row('best', '最快')] : id === 'highway' ? [row('t100', '0–100'), row('t400', '0–400'), row('b100', '100–0')] : s.mode === 'manual' ? [row('dr', '練習'), row('ls', '上次起步')] : [row('t60', '0–60')]));
   }
   clocks() {
-    const s = this.s, k = this.ck, R = s.run, B = this.best; if (k.now) { this.put(k.now, 'now', s.lap.on ? time(s.lap.t) : '–'); this.put(k.last, 'last', this.lastLap ? time(this.lastLap) : '–'); this.put(k.best, 'best', B.lap ? time(B.lap) : '–'); }
+    const s = this.s, k = this.ck, R = s.run, B = this.best; if (k.now) { this.put(k.now, 'now', s.lap.on ? time(s.lap.t).replace(/\d$/, '') : '–'); this.put(k.last, 'last', this.lastLap ? time(this.lastLap) : '–'); const best = B[this.key]; this.put(k.best, 'best', best ? time(best) : '–'); }
     if (k.t100) { this.put(k.t100, 't100', R.t100 ? R.t100.toFixed(2) : R.on ? R.t.toFixed(1) : '–'); this.put(k.t400, 't400', R.t400 ? R.t400.toFixed(2) : R.on ? R.t.toFixed(1) : '–'); this.put(k.b100, 'b100', s.brk ? `${s.brk.d.toFixed(0)} 米` : this.b100 ? `${this.b100.toFixed(1)} 米` : '–'); }
     if (k.dr) { this.put(k.dr, 'dr', `${DRILLS.filter(d => this.c.done[d.id]).length}/${DRILLS.length}`); this.put(k.ls, 'ls', this.c.last); } if (k.t60) this.put(k.t60, 't60', R.t60 ? R.t60.toFixed(2) : R.on ? R.t.toFixed(1) : '–');
   }
@@ -61,9 +67,9 @@ export class Hud {
   }
   update(dt) {
     const s = this.s, c = s.car; this.draw(); this.lights(); this.put(this.kmh, 'kmh', String(Math.round(Math.abs(c.kmh)))); const g = s.mode === 'auto' && c.gear > 0 ? `D${c.gear}` : gearName(c.gear); this.put(this.gearEl, 'g', g); const lit = c.vtecOn ? 'v' : c.cut ? 'c' : ''; if (lit !== this.lit) { this.lit = lit; this.gearEl.dataset.lit = lit; }
-    this.r += dt; if (this.r > .1) { this.r = 0; const q = this.set.coach ? this.c.line() : this.c.msg && s.t < this.c.msg.until ? this.c.msg : null; this.put(this.ct, 'ct', q ? q.title : ''); this.put(this.cx, 'cx', q ? q.text : ''); const k = q?.cls || ''; if (k !== this.cl) { this.cl = k; this.coach.dataset.cls = k; } this.clocks(); this.bend(); if (this.showTrace) this.graph(); }
+    this.r += dt; if (this.r > .1) { this.r = 0; const q = this.set.coach ? this.c.line() : this.c.msg && s.t < this.c.msg.until ? this.c.msg : null; this.put(this.ct, 'ct', q ? q.title : ''); this.put(this.cx, 'cx', q ? q.text : ''); const k = q?.cls || ''; if (k !== this.cl) { this.cl = k; this.coach.dataset.cls = k; } this.clocks(); this.where(); this.bend(); if (this.showTrace) this.graph(); }
   }
-  // advice for the next bend on the mountain road
-  bend() { const s = this.s; if (s.site !== 'touge' || !this.set.line) { if (this.wk) { this.wk = ''; this.warn.dataset.k = ''; } return; } const a = s.advice(), v = Math.round(a.v / 5) * 5, k = a.v < 128 && a.x < 130 && s.car.kmh > 25 ? a.q > .72 ? 'hard' : a.q > .3 ? 'brake' : 'ok' : ''; if (k !== this.wk) { this.wk = k; this.warn.dataset.k = k; } if (k) { this.put(this.warn.children[1], 'bv', String(v)); const o = s.world.road.at(s.at.s + s.dir * a.x, 0, {}); this.warn.children[0].dataset.d = o.k * s.dir > 0 ? 'r' : 'l'; } }
+  // advice for the next bend
+  bend() { const s = this.s; if (!s.world.road.K || !this.set.line) { if (this.wk) { this.wk = ''; this.warn.dataset.k = ''; } return; } const a = s.advice(), v = Math.round(a.v / 5) * 5, k = a.v < 128 && a.x < 130 && s.car.kmh > 25 && (s.site === 'touge' || a.q > .2) ? a.q > .72 ? 'hard' : a.q > .3 ? 'brake' : 'ok' : ''; if (k !== this.wk) { this.wk = k; this.warn.dataset.k = k; } if (k) { this.put(this.warn.children[1], 'bv', String(v)); const o = s.world.road.at(s.at.s + s.dir * a.x, 0, {}); this.warn.children[0].dataset.d = o.k * s.dir > 0 ? 'r' : 'l'; } }
 }
 export { num };

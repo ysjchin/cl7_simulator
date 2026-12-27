@@ -10,11 +10,25 @@ const MFB = 1.886, MFC = 1.45;                       // tyre curve, peak 1.0 at 
 const mf = s => Math.sin(MFC * Math.atan(MFB * s));
 const V0 = 2.2;                                      // below this speed slip is regularised, m/s
 const RHO = 1.2;
+const KT = 225000, CT = 160;                         // the tyre as a spring under the wheel, N/m and N·s/m
+const HUB = [38, 38, 33, 33];                        // wheel, tyre, brake and half the arms, kg
+const STOP = 130000, BUMP = .062, DROOP = .078;      // rubber stops at the ends of the suspension travel
+const LAG = .30;                                     // metres a tyre rolls while its side force builds up
+const FLEX = [4.3e-5, 1.1e-6];                       // steering and rear bushes give a little: rad per N·m, rad per N
+
+// Road surface under a wheel, metres. Waves from 31 m down to .6 m long, sized like a good (class A) road at rough = 1;
+// the left and right tracks agree on the long ones. A viaduct adds its joints.
+const WAVES = [[31, 1.6, .15], [13.7, 1.05, .4], [6.3, .71, .9], [2.9, .48, 1.7], [1.31, .32, 2.6], [.63, .20, 3]].map(([l, a, d], i) => [2 * Math.PI / l, a / 1000, i * 1.7, d]);
+export function surface(x, side, rd) {
+  let z = 0; if (rd.rough) { for (const [k, a, f, d] of WAVES) z += a * Math.sin(k * x + f + side * d); z *= rd.rough; }
+  if (rd.joint) { const e = ((x % rd.joint) + rd.joint) % rd.joint; if (e < .4) z += .006 * Math.sin(Math.PI * e / .4) ** 2; }
+  return z;
+}
 
 export class Vehicle {
   constructor(spec) {
     this.ctl = { throttle: 0, brake: 0, clutch: 0, steer: 0, hand: 0 };
-    this.road = { slopeF: 0, slopeL: 0, mu: 1, drag: 0 };
+    this.road = { slopeF: 0, slopeL: 0, mu: 1, drag: 0, curve: 0, rough: 0, joint: 0 };   // curve: 1/m, + in a dip
     this.events = [];
     this.stalls = 0;
     this.setSpec(spec);
@@ -26,7 +40,9 @@ export class Vehicle {
     this.x = x; this.z = z; this.yaw = yaw;
     this.u = speed; this.v = 0; this.r = 0;
     this.ax = 0; this.ay = 0;
-    this.phi = 0; this.dphi = 0; this.th = 0; this.dth = 0;
+    this.phi = 0; this.dphi = 0; this.th = 0; this.dth = 0; this.hv = 0; this.dhv = 0;   // body: roll, pitch, heave
+    this.zw = [0, 0, 0, 0]; this.dzw = [0, 0, 0, 0]; this.zr = null; this.sx = 0; this.along = 1;   // wheels up and down; place along the road
+    this.sa = [0, 0, 0, 0]; this.vs = [0, 0, 0, 0]; this.tt = [32, 32, 32, 32]; this.burn = [0, 0, 0, 0]; this.flex = [0, 0];
     this.gear = gear;
     const w = speed / this.s.tyre.R;
     this.w = [w, w, w, w];                            // FL FR RL RR, rad/s
@@ -105,45 +121,59 @@ export class Vehicle {
     const s = this.s, c = this.ctl, w = this.w, T = s.tyre, R = T.R, m = s.m, S = s.susp, rd = this.road;
     const u = this.u, v = this.v, r = this.r, au = Math.abs(u);
 
-    // ---- vertical loads: weight, springs, aero
+    // ---- up and down: the body on four springs, each wheel on its tyre, the road coming past underneath
     const cosS = 1 / Math.sqrt(1 + rd.slopeF * rd.slopeF + rd.slopeL * rd.slopeL);
-    const q = .5 * RHO * s.aero.area * u * u, W = m * G * cosS;
-    const hr = .09, arm = s.cgHeight - hr;
-    const kpF = .5 * S.kF * s.tF * s.tF + S.arbF, kpR = .5 * S.kR * s.tR * s.tR + S.arbR, kp = kpF + kpR;
-    const Ix = 520, cp = 2 * S.zeta * Math.sqrt(kp * Ix);
-    const kt = 2 * S.kF * s.a * s.a + 2 * S.kR * s.b * s.b, Iy = 2200, ct = 2 * S.zeta * Math.sqrt(kt * Iy), anti = .3;
-    const mr = kp * this.phi + cp * this.dphi, mt = kt * this.th + ct * this.dth;
-    const long = mt / s.L + anti * m * this.ax * s.cgHeight / s.L;            // + moves load rearward
-    const latF = mr * (kpF / kp) / s.tF + s.wf * m * this.ay * hr / s.tF;     // + moves load to the right side
-    const latR = mr * (kpR / kp) / s.tR + (1 - s.wf) * m * this.ay * hr / s.tR;
-    const f0 = (W * s.wf + q * s.aero.clF - long) / 2, r0 = (W * (1 - s.wf) + q * s.aero.clR + long) / 2;
-    const fz = this.fz;
-    fz[0] = Math.max(0, f0 - latF); fz[1] = Math.max(0, f0 + latF);
-    fz[2] = Math.max(0, r0 - latR); fz[3] = Math.max(0, r0 + latR);
+    const q = .5 * RHO * s.aero.area * u * u, W = m * G * cosS, X = Vehicle.X, dip = rd.curve * u * u;
+    const hr = .09, arm = s.cgHeight - hr, Ix = 520, Iy = 2200, anti = .3, ms = m - 142;
+    // what the links carry straight to the tyres, without moving the springs
+    const long = anti * m * this.ax * s.cgHeight / s.L / 2, latF = s.wf * m * this.ay * hr / s.tF, latR = (1 - s.wf) * m * this.ay * hr / s.tR;
+    const fz = this.fz, zw = this.zw, dzw = this.dzw, ext = X.ext, Fs = X.fs, first = !this.zr, zr = this.zr ||= [0, 0, 0, 0];
+    this.sx += u * dt * this.along; let up = 0, mp = 0, mr = 0;
+    for (let i = 0; i < 4; i++) {
+      const front = i < 2, px = front ? s.a : -s.b, py = (i & 1 ? -.5 : .5) * (front ? s.tF : s.tR), k = front ? S.kF : S.kR, mc = ms * (front ? s.wf : 1 - s.wf) / 2;
+      const x = ext[i] = this.hv + this.th * px + this.phi * py - zw[i], dx = this.dhv + this.dth * px + this.dphi * py - dzw[i];
+      Fs[i] = -k * x - 2 * S.zeta * Math.sqrt(k * mc) * dx * (dx < 0 ? .75 : 1.25) + (x < -BUMP ? -(x + BUMP) * STOP : x > DROOP ? -(x - DROOP) * STOP : 0);
+    }
+    const twF = S.arbF * (ext[0] - ext[1]) / (s.tF * s.tF), twR = S.arbR * (ext[2] - ext[3]) / (s.tR * s.tR); Fs[0] -= twF; Fs[1] += twF; Fs[2] -= twR; Fs[3] += twR;
+    for (let i = 0; i < 4; i++) {
+      const front = i < 2, left = !(i & 1), px = front ? s.a : -s.b, py = (left ? .5 : -.5) * (front ? s.tF : s.tR), n0 = W * (front ? s.wf : 1 - s.wf) / 2;
+      const z = surface(this.sx + px * this.along, left ? 1 : -1, rd), dz = first ? 0 : (z - zr[i]) / dt, geo = (front ? -long : long) + (left ? -1 : 1) * (front ? latF : latR); zr[i] = z;
+      fz[i] = Math.max(0, n0 - KT * (zw[i] - z) - CT * (dzw[i] - dz));
+      dzw[i] += ((fz[i] - n0 - Fs[i] - geo) / HUB[i] - dip) * dt; zw[i] += dzw[i] * dt; up += Fs[i]; mp += Fs[i] * px; mr += Fs[i] * py;
+    }
+    this.dhv += ((up - q * (s.aero.clF + s.aero.clR)) / ms - dip) * dt; this.hv += this.dhv * dt;
+    this.dphi += (m * this.ay * arm + mr) / Ix * dt; this.phi += this.dphi * dt;
+    this.dth += (m * this.ax * s.cgHeight * (1 - anti) + mp + q * (s.aero.clR * s.b - s.aero.clF * s.a)) / Iy * dt; this.th += this.dth * dt;
 
     // ---- contact patches
-    const lock = s.steer.lock * Math.PI / 180, d = -c.steer * lock;
+    const lock = s.steer.lock * Math.PI / 180, d = -c.steer * lock - this.flex[0];
     // Ackermann: the inner wheel turns a little more
     const td = Math.tan(d), dl = Math.atan(td / (1 - td * s.tF / 2 / s.L)), dr = Math.atan(td / (1 + td * s.tF / 2 / s.L));
-    let Fx = 0, Fy = 0, Mz = 0;
-    const X = Vehicle.X, fx0 = X.fx, kfx = X.k;
-    let slipMax = 0;
+    let Fx = 0, Fy = 0, Mz = 0, twist = 0, side = 0;
+    const fx0 = X.fx, kfx = X.k;
     for (let i = 0; i < 4; i++) {
       const front = i < 2, left = !(i & 1), px = front ? s.a : -s.b, py = (left ? .5 : -.5) * (front ? s.tF : s.tR);
-      const vx = u - r * py, vy = v + r * px, dd = front ? (left ? dl : dr) : 0;
+      const vx = u - r * py, vy = v + r * px, dd = front ? (left ? dl : dr) : this.flex[1];
       const cd = Math.cos(dd), sd = Math.sin(dd), vl = vx * cd + vy * sd, vt = -vx * sd + vy * cd;
-      const den = Math.max(Math.abs(vl), V0), N = fz[i], cam = front ? s.camF : s.camR;
-      const mu = T.mu * rd.mu * clamp(1 - T.loadSens * (N / 4000 - 1), .6, 1.25);
-      const kx = (w[i] * R - vl) / den, sy = -vt / den / T.alphaP, sx = kx / T.kappaP, sl = Math.sqrt(sx * sx + sy * sy);
+      const den = Math.max(Math.abs(vl), V0), N = fz[i], cam = front ? s.camF : s.camR, nl = N / 4000 - 1;
+      // a loaded tyre grips less for its weight and needs more slip angle; rubber sliding fast or very hot grips less again
+      const vs = this.vs[i] = Math.hypot(w[i] * R - vl, vt), hotT = clamp(this.tt[i] - 120, 0, 130);
+      const mu = T.mu * rd.mu * clamp(1 - T.loadSens * nl, .6, 1.25) * (1 - .0016 * hotT) / (1 + .0065 * Math.max(0, vs - 1.5)), aP = T.alphaP * clamp(1 + .35 * nl, .62, 1.6);
+      // side force follows the slip angle only after the tyre has rolled a little way
+      const roll = LAG * clamp(.35 + .65 * Math.sqrt(N / 4000), .35, 1.4) * (1 - .55 * Math.min(1, this.slip[i])); this.sa[i] += (-vt / den - this.sa[i]) * Math.min(1, den / roll * dt);
+      const kx = (w[i] * R - vl) / den, sy = this.sa[i] / aP, sx = kx / T.kappaP, sl = Math.sqrt(sx * sx + sy * sy);
       const g = sl > 1e-5 ? mu * N * mf(sl) / sl : mu * N * MFB * MFC;
       const fx = g * sx * cam.lon * 1.035, fy = g * sy * cam.lat * .92;
       // slope of fx against wheel speed, for the implicit solve
       const sx2 = sx + .02, sl2 = Math.sqrt(sx2 * sx2 + sy * sy), fx2 = mu * N * mf(sl2) / sl2 * sx2 * cam.lon * 1.035;
       fx0[i] = fx; kfx[i] = Math.max(0, (fx2 - fx) / .02 / T.kappaP / den * R);
-      this.kap[i] = kx; this.slip[i] = sl; if (N > 200 && sl > slipMax) slipMax = sl;
+      this.kap[i] = kx; this.slip[i] = sl;
+      if (front) twist += fy * (.020 + .034 * Math.max(0, 1 - sl)); else side += fy;                 // the pull that straightens the wheel fades as the tyre lets go
+      const heat = Math.hypot(fx, fy) * vs; this.burn[i] += (heat - this.burn[i]) * Math.min(1, dt / .06); this.tt[i] += (heat * .5 / 1600 - (this.tt[i] - 25) * (.05 + .0015 * au)) * dt;
       const bx = fx * cd - fy * sd, by = fx * sd + fy * cd;
       Fx += bx; Fy += by; Mz += px * by - py * bx;
     }
+    this.flex[0] += (twist * FLEX[0] - this.flex[0]) * Math.min(1, dt / .02); this.flex[1] += (side * FLEX[1] - this.flex[1]) * Math.min(1, dt / .02);
 
     // ---- brakes, with ABS on each wheel and EBD at the back
     const B = s.brake, fadeOf = t => 1 - .55 * clamp((t - B.fade) / 260, 0, 1);
@@ -221,10 +251,6 @@ export class Vehicle {
       this.yaw += this.r * dt; this.odo += Math.abs(this.u) * dt;
     }
 
-    // ---- body on its springs
-    this.dphi += (m * this.ay * arm - kp * this.phi - cp * this.dphi) / Ix * dt; this.phi += this.dphi * dt;
-    this.dth += (m * this.ax * s.cgHeight * (1 - anti) - kt * this.th - ct * this.dth) / Iy * dt; this.th += this.dth * dt;
-
     // ---- things worth telling the driver about
     const spinF = Math.max(this.kap[0], this.kap[1]);
     this.spinning = spinF > .16 && c.throttle > .1 && Math.abs(w[0] * R - u) > 1 ? 1 : 0;
@@ -237,7 +263,7 @@ export class Vehicle {
     if (rpm < s.engine.safeRpm) this.overrev = false;
   }
 }
-Vehicle.X = { fx: new Float64Array(4), k: new Float64Array(4), tb: new Float64Array(4), kb: new Float64Array(4), A: new Float64Array(9), b: new Float64Array(3) };
+Vehicle.X = { ext: new Float64Array(4), fs: new Float64Array(4), fx: new Float64Array(4), k: new Float64Array(4), tb: new Float64Array(4), kb: new Float64Array(4), A: new Float64Array(9), b: new Float64Array(3) };
 
 // in-place 3×3 solve, result left in b
 function solve3(A, b) {

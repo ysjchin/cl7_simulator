@@ -33,6 +33,9 @@ export const SKIES = {
     fog: '#0d1322', fogNear: 30, fogFar: 900, hemi: ['#5a6480', '#1c1b1a', 1.0], env: 1.7, cabin: .8, exposure: 1.2,
   },
 };
+// over the real New Territories the hills are real too, so none are painted on the sky
+SKIES.dayFar = { ...SKIES.day, hillTop: [0, 0, 0], sea: '#cfdde4', ground: '#c3d2da', horizon: '#d5e2ea', fog: '#cddbe3', fogNear: 120, fogFar: 11500, cloud: .50, hemi: ['#cfe2f5', '#8a8a78', 1.7] };
+SKIES.nightFar = { ...SKIES.night, hillTop: [0, 0, 0], city: 0, sea: '#1b2134', ground: '#141a2a', horizon: '#2c2c40', fog: '#121829', fogNear: 60, fogFar: 9000 };
 SKIES.nightStreet = { ...SKIES.night, sun: [.40, .62, .30], horizon: '#463d48', fogNear: 40, fogFar: 330, env: 1.8 };
 
 const VERT = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }';
@@ -77,11 +80,12 @@ function bake(renderer, p, w, h, half) {
   const u = v => ({ value: v }), sun = new THREE.Vector3(...p.sun).normalize();
   const mat = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, depthTest: false, depthWrite: false, toneMapped: false, uniforms: {
     uSun: u(sun), uSunCol: u(c3(p.sunColour)), uZen: u(c3(p.zenith)), uMid: u(c3(p.mid)), uHor: u(c3(p.horizon)), uGnd: u(c3(p.ground)), uCloudL: u(c3(p.cloudLight)), uCloudS: u(c3(p.cloudShade)),
-    uH0: u(c3(p.hills[0])), uH1: u(c3(p.hills[1])), uH2: u(c3(p.hills[2])), uSea: u(c3(p.sea)), uTop: u(new THREE.Vector3(...p.hillTop)), uLights: u(p.lights), uStars: u(half ? 0 : p.stars || 0), uSize: u(new THREE.Vector2(...(p.size || [.99955, .9998]))), uP: u(new THREE.Vector4(half ? p.disc : Math.min(1, p.disc), p.glow, p.cloud, 0)) } });
+    uH0: u(c3(p.hills[0])), uH1: u(c3(p.hills[1])), uH2: u(c3(p.hills[2])), uSea: u(c3(p.sea)), uTop: u(new THREE.Vector3(...p.hillTop)), uLights: u(p.city ?? p.lights), uStars: u(half ? 0 : p.stars || 0), uSize: u(new THREE.Vector2(...(p.size || [.99955, .9998]))), uP: u(new THREE.Vector4(half ? p.disc : Math.min(1, p.disc), p.glow, p.cloud, 0)) } });
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat); quad.frustumCulled = false; const scene = new THREE.Scene(); scene.add(quad);
   const cam = new THREE.Camera(), was = renderer.getRenderTarget(), tm = renderer.toneMapping; renderer.toneMapping = THREE.NoToneMapping; renderer.setRenderTarget(rt); renderer.render(scene, cam); renderer.setRenderTarget(was); renderer.toneMapping = tm;
   mat.dispose(); quad.geometry.dispose(); return rt;
 }
+
 
 export function makeSky(renderer, id) {
   const p = SKIES[id], big = bake(renderer, p, 2048, 1024, false), small = bake(renderer, p, 512, 256, true);

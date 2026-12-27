@@ -7,14 +7,14 @@ import { Traffic } from './traffic.js';
 import { Electrics } from './electrics.js';
 
 const DT = .001, ORDER = [-1, 0, 1, 2, 3, 4, 5, 6];
-export const START = 6;                                                   // timing line on the mountain road, metres
 
 export class Session {
-  // world: { road, lim, lane, lanes?, spawn }; mode: manual | easy | auto; steer: auto | assist | free
+  // world (js/world/course.js): { road, spawn, lim or edges(s), lane or lanesAt(s), line?, ends?, open? }
+  // mode: manual | easy | auto; steer: auto | assist | free
   constructor({ spec, world, site = 'lane', mode = 'manual', steer = 'auto', lamps = 0, sweep = false, odo = 0 }) {
     this.world = world; this.site = site; this.car = new Vehicle(spec); this.box = new AutoClutch(); this.el = new Electrics({ lamps, sweep, odo }); this.events = [];
     this.input = { throttle: 0, brake: 0, clutch: 0, steer: 0, hand: 0 }; this.at = {}; this.p = {};
-    this.lim = Array.isArray(world.lim) ? world.lim : [-world.lim, world.lim]; this.setMode(mode); this.steer = steer; this.traffic = world.traffic ? new Traffic(world) : null; this.me = { s: 0, d: 0, u: 0, len: 4.665, wid: 1.76 };
+    this.lim = world.lim ? [...world.lim] : [0, 0]; this.setMode(mode); this.steer = steer; this.traffic = world.traffic ? new Traffic(world) : null; this.me = { s: 0, d: 0, u: 0, len: 4.665, wid: 1.76 };
     this.reset();
   }
   setMode(m) { this.mode = m; this.box.reset(); this.drive = 1; }
@@ -23,19 +23,24 @@ export class Session {
 
   // put the car back on the line. `here` keeps the place along the road
   reset({ here = false, running = this.car.on } = {}) {
-    const w = this.world, sp = w.spawn, s = here ? this.at.s ?? sp.s : sp.s, lane = here ? this.laneAt(this.at.d ?? sp.d) : sp.d;
-    w.road.at(s, lane, this.p); this.laneD = this.line = lane; this.car.reset({ x: this.p.x, z: this.p.z, yaw: this.p.yaw, running });
+    const w = this.world, sp = w.spawn, s = here ? this.at.s ?? sp.s : sp.s, L = this.lanes(s), lane = here ? this.laneAt(this.at.d ?? sp.d, L) : sp.d;
+    // off the hard shoulder and into the left lane once the car rolls
+    w.road.at(s, lane, this.p); this.laneD = this.laneAt(lane, L); this.line = lane; this.hold = L && Math.abs(lane - this.laneD) > 1 ? lane : null; this.told = false; this.car.reset({ x: this.p.x, z: this.p.z, yaw: this.p.yaw, running });
     this.hint = -1; this.locate(); this.hits = 0; this.wall = 0; this.scrape = 0; this.t = 0; this.idle = 0; this.swerve = 0; this.cranking = 0; this.wantFirst = false; this.el.reset(running); this.moveTo = null;
-    this.run = { armed: true, on: false, t: 0, d: 0, t60: null, t100: null, t400: null, v400: null }; this.brk = null;
-    if (!here || !this.lap) this.lap = { on: false, t: 0, n: 0, sector: 0, splits: [], hits: 0, last: this.at.s };
-    this.lap.last = this.at.s; this.box.reset(); if (!here || !this.others) this.traffic?.reset(this.at.s, lane); this.others = this.traffic?.cars;
+    this.run = { armed: true, on: false, t: 0, d: 0, t60: null, t100: null, t400: null, v400: null }; this.brk = null; this.out = 0;
+    if (!here || !this.lap) this.lap = { on: false, done: false, t: 0, sector: 0, splits: [], hits: 0, last: this.at.s };
+    this.lap.last = this.at.s; this.box.reset(); if (!here || !this.others) this.traffic?.reset(this.at.s); this.others = this.traffic?.cars;
     if (this.mode === 'manual') this.input.hand = 1; else { this.input.hand = 0; this.drive = 1; if (running) this.car.gear = 1; }
   }
-  laneAt(d) { const L = this.world.lanes; return L ? L.reduce((a, b) => Math.abs(b - d) < Math.abs(a - d) ? b : a) : this.world.lane; }
+  // the middle of every lane at a place along the road, left to right; nothing where there is only one
+  lanes(s = this.at.s) { return this.world.lanesAt?.(s); }
+  laneAt(d, L = this.lanes()) { return L ? L.reduce((a, b) => Math.abs(b - d) < Math.abs(a - d) ? b : a) : this.world.lane; }
   locate() {
     const c = this.car, o = this.world.road.locate(c.x, c.z, this.hint, this.at), fx = -Math.sin(c.yaw), fz = -Math.cos(c.yaw), lx = fz, lz = -fx;
     this.hint = o.i; this.dir = fx * o.tx + fz * o.tz >= 0 ? 1 : -1;
     c.road.slopeF = o.g * (o.tx * fx + o.tz * fz) + o.b * (-o.tz * fx + o.tx * fz); c.road.slopeL = o.g * (o.tx * lx + o.tz * lz) + o.b * (-o.tz * lx + o.tx * lz);
+    // what the wheels feel: crests and dips, the surface, the joints of a viaduct
+    c.road.curve = o.vk || 0; c.road.rough = this.world.rough ?? 0; c.road.joint = this.world.joint ? this.world.joint(o.s) : 0; c.sx = o.s; c.along = this.dir;
   }
 
   // ---- the driver's hands ------------------------------------------------------
@@ -55,23 +60,38 @@ export class Session {
   }
 
   // one lane over, or half a car's width where there is only one lane
-  shiftLane(d) { const L = this.world.lanes; if (!L) return; const i = L.indexOf(this.laneAt(this.laneD)), to = L[clamp(i + d * this.dir, 0, L.length - 1)]; if (to !== this.laneD) this.move(to, d); }
+  shiftLane(d) { const L = this.lanes(); if (!L) return; if (this.hold !== null) { if (d > 0) this.pullOut(true); return; } const i = L.indexOf(this.laneAt(this.laneD)), to = L[clamp(i + d * this.dir, 0, L.length - 1)]; if (to !== this.laneD) this.move(to, d); }
+  blink(d) { const e = this.el; if (!e.hazard && e.turn !== d) e.signal(d); }
+  // from the hard shoulder into the left lane: rolling, signalling, and with nobody about to arrive in it
+  pullOut(now) {
+    const c = this.car, W = this.world; if (c.u < 1.2 && !now) return; this.blink(1); const ends = W.edges && W.edges(this.at.s + this.dir * (25 + Math.abs(c.u) * 3.5), this.q ||= [])[0] > this.hold - .15;
+    if (now || ends || c.u > 2.5 && (!this.traffic || this.traffic.clear(this.me, this.laneD))) { this.hold = null; this.moveTo = this.laneD; }
+  }
+  // the lane on the left runs out ahead: over to the next one in good time, as soon as there is a gap
+  merge() {
+    const v = Math.abs(this.car.u), first = x => this.lanes(this.at.s + this.dir * x)[0], far = first(clamp(v * 6, 60, 200)); if (this.laneD > far - 1) { this.told = false; return; }
+    if (!this.told) { this.told = true; this.blink(1); this.say('merge'); } if (this.laneD < first(clamp(v * 2.2, 22, 70)) - 1 || !this.traffic || this.traffic.clear(this.me, far)) this.laneD = this.moveTo = far;
+  }
   // somebody behind would like to know which way the car is going
   move(to, d) { this.laneD = to; this.moveTo = to; if (!this.el.hazard && this.el.turn !== d && Math.abs(this.car.kmh) > 30) this.say('nosignal', { d }); }
 
-  // steering that keeps to a line `d` metres off centre
+  // Steering that keeps to a line `d` metres across the road: turn as much as the road does a quarter of a second ahead,
+  // then a little more or less to close whatever gap and angle there is to the line
   follow(d) {
-    const c = this.car, s = c.s, v = Math.max(1, Math.abs(c.u)), ld = clamp(4.5 + v * .55, 6, 46), q = this.dir, p = this.world.road.at(this.at.s + q * ld, d * q, this.p), dx = p.x - c.x, dz = p.z - c.z, sy = Math.sin(c.yaw), cy = Math.cos(c.yaw);
-    const a = Math.atan2(dx * cy - dz * sy, -dx * sy - dz * cy), k = 2 * Math.sin(a) / Math.max(ld, Math.hypot(dx, dz) * .9), lock = s.steer.lock * Math.PI / 180;
-    return clamp((Math.atan(s.L * k) + v * v * k * .0021 + (v * k + c.r) * .035) / lock, -1, 1);
+    const c = this.car, s = c.s, o = this.at, v = Math.max(1, Math.abs(c.u)), q = this.dir, D = this.world.lanesAt ? d : d * q, p = this.world.road.at(o.s + q * v * .25, 0, this.p), bend = q * p.k / (1 - p.k * D), ld = clamp(v * .5, 5, 60);
+    const e = c.yaw + Math.atan2(c.v, Math.max(3, c.u)) - o.yaw - (q < 0 ? Math.PI : 0), k = bend + 2 * ((D - o.d) * q + ld * Math.sin(e)) / (ld * ld), lock = s.steer.lock * Math.PI / 180;
+    return clamp((Math.atan(s.L * k) + v * v * k * .0042 + (v * k + c.r) * .035) / lock, -1, 1);
   }
   steering(dt) {
     const c = this.car, s = c.s, v = Math.abs(c.u), lock = s.steer.lock * Math.PI / 180, room = clamp(Math.atan(s.L * 1.3 * s.tyre.mu * G / Math.max(v * v, 1)) + .075, 0, lock) / lock;
-    let t = this.input.steer * room;
+    // Once the car is sliding, the front wheels want to roll the way the car is really going, and turn themselves that way. A hand resting on the
+    // wheel lets them; steering against the slide has the whole lock to use, not only what a gripping tyre can take.
+    const x0 = this.input.steer, path = Math.atan2(c.v + c.r * s.a, Math.max(4, c.u)), slide = c.u > 4 ? clamp((Math.abs(Math.atan2(c.v, c.u)) - .06) / .12, 0, 1) : 0, own = -path / lock * slide;
+    let t = clamp(x0 * room + own * (x0 * own < 0 ? 1 - Math.abs(x0) : 1), -1, 1); this.sliding = slide;
     if (this.steer !== 'free' && c.u > -.5) {
-      const L = this.world.lanes, x = this.input.steer; let d;
-      if (L) { if (Math.abs(x) > .45 && !this.swerve) { this.shiftLane(Math.sign(x)); this.swerve = 1; } else if (Math.abs(x) < .25) this.swerve = 0; d = this.line += clamp(this.laneD - this.line, -1.7 * dt, 1.7 * dt); } else d = this.world.lane + x * 1.5;
-      const auto = this.follow(d); t = this.steer === 'auto' ? auto : clamp(t + auto * .55, -room, room);
+      const L = this.lanes(), x = this.input.steer; let d;
+      if (L) { if (this.hold !== null) this.pullOut(); this.merge(); if (Math.abs(x) > .45 && !this.swerve) { this.shiftLane(Math.sign(x)); this.swerve = 1; } else if (Math.abs(x) < .25) this.swerve = 0; const w = Math.min(1.7, Math.abs(c.u) * .16) * dt; d = this.line += clamp((this.hold ?? this.laneD) - this.line, -w, w); } else d = this.world.lane + x * 1.5;
+      const auto = this.follow(d); t = this.steer === 'auto' ? auto : clamp(t + auto * .55, -Math.max(room, -own), Math.max(room, own));
     }
     const rate = (this.steer === 'auto' ? 2.4 : 3.4) * dt; c.ctl.steer += clamp(t - c.ctl.steer, -rate, rate);
   }
@@ -94,13 +114,23 @@ export class Session {
 
   // the rail: lose the speed going into it, scrub along it, get turned back to the road
   barrier(dt) {
-    const c = this.car, o = this.at, [a, b] = this.lim; this.scrape = Math.max(0, this.scrape - dt * 4); this.wall = Math.max(0, this.wall - dt);
+    const c = this.car, o = this.at, W = this.world, [a, b] = W.edges ? W.edges(o.s, this.lim) : this.lim; this.scrape = Math.max(0, this.scrape - dt * 4); this.wall = Math.max(0, this.wall - dt); this.out = Math.max(0, this.out - dt);
+    if (W.ends) this.shut(W.ends);
     const over = o.d < a ? o.d - a : o.d > b ? o.d - b : 0; if (!over) return;
-    const nx = -o.tz, nz = o.tx, sy = Math.sin(c.yaw), cy = Math.cos(c.yaw); c.x -= nx * over; c.z -= nz * over;
+    // where a slip road leaves there is no rail: the car is led back to the main road, nothing more
+    const soft = W.open?.(o.s, over > 0), push = soft ? clamp(over, -2.4 * dt, 2.4 * dt) : clamp(over, -.25, .25);
+    const nx = -o.tz, nz = o.tx, sy = Math.sin(c.yaw), cy = Math.cos(c.yaw); c.x -= nx * push; c.z -= nz * push;
     let vx = -sy * c.u - cy * c.v, vz = -cy * c.u + sy * c.v; const vn = vx * nx + vz * nz, out = vn * Math.sign(over); if (out <= 0) return;
+    if (soft) { const to = o.yaw + (this.dir < 0 ? Math.PI : 0), k = Math.min(1, dt * 4), v = vn * k; c.u += (nx * sy + nz * cy) * v; c.v += (nx * cy - nz * sy) * v; c.yaw += Math.atan2(Math.sin(to - c.yaw), Math.cos(to - c.yaw)) * k; if (!this.out) this.say('exit'); this.out = 6; return; }
     let vt = vx * o.tx + vz * o.tz; const loss = Math.min(Math.abs(vt), out * .55 + 2.2 * dt); vt -= Math.sign(vt) * loss; const back = -vn * .18; vx = o.tx * vt + nx * back; vz = o.tz * vt + nz * back;
     c.u = -vx * sy - vz * cy; c.v = -vx * cy + vz * sy; const to = o.yaw + (this.dir < 0 ? Math.PI : 0), e = Math.atan2(Math.sin(to - c.yaw), Math.cos(to - c.yaw)); c.yaw += e * Math.min(1, out * .16 + dt * 3); c.r = c.r * .3 + e * 1.2; for (let k = 0; k < 4; k++) c.w[k] = c.u / c.s.tyre.R;
     this.scrape = Math.min(1, .25 + out * .3); if (out > 1.1 && !this.wall) { this.hits++; this.lap.hits++; this.say('hit', { hard: out }); } this.wall = .6;
+  }
+
+  // the road is closed at both ends with water barriers
+  shut([a, b]) {
+    const c = this.car, o = this.at, over = o.s < a ? o.s - a : o.s > b ? o.s - b : 0; if (!over) return; c.x -= o.tx * over; c.z -= o.tz * over; const v = c.u * this.dir * Math.sign(over); if (v <= 0) return;
+    if (v > 1.5 && !this.wall) { this.hits++; this.lap.hits++; this.scrape = Math.min(1, .3 + v * .08); this.say('hit', { hard: v, end: true }); } this.wall = .6; c.u *= -.12; c.v *= .3; c.r = 0; for (let k = 0; k < 4; k++) c.w[k] = c.u / c.s.tyre.R;
   }
 
   // ---- other vehicles, moving or parked --------------------------------------------
@@ -134,20 +164,19 @@ export class Session {
     }
     // stopping distance from 100, taken whenever the driver really brakes from above it
     if (this.input.brake > .4) { if (!this.brk && v0 >= 100 && v < 100) this.brk = { d: 0, t: 0 }; else if (this.brk) { this.brk.d += moved; this.brk.t += dt; if (c.u < .3) { this.say('b100', { d: this.brk.d, t: this.brk.t }); this.brk = null; } } } else if (v < 99.9 || v > 101) this.brk = null;
-    // laps
-    const len = this.world.road.length; if (!isFinite(len) || this.site !== 'touge') return;
-    const L = this.lap, s = this.at.s, passed = x => { const a = ((x - L.last) % len + len) % len, b = ((s - L.last) % len + len) % len; return b < len / 2 && a <= b && a > 0 && b > 0; };
-    if (L.on) L.t += dt;
-    if (this.dir > 0 && c.u > 0) {
-      if (passed(START)) { if (L.on && L.sector === 3) { const over = ((s - START) % len + len) % len / Math.max(1, c.u); this.say('lap', { t: L.t - over, hits: L.hits, splits: [...L.splits] }); L.n++; } Object.assign(L, { on: true, t: 0, sector: 1, splits: [], hits: 0 }); this.say('line'); }
-      else if (L.on && L.sector < 3 && passed(START + len * L.sector / 3)) { L.splits.push(L.t); this.say('split', { n: L.sector, t: L.t }); L.sector++; }
+    // against the clock, from the line at one end of the mountain road to the line at the other
+    const T = this.world.line; if (!T) return; const L = this.lap, s = this.at.s, passed = x => L.last < x && s >= x && s - x < 60, late = x => (s - x) / Math.max(1, c.u); if (L.on) L.t += dt;
+    if (this.dir > 0 && passed(T.start)) { Object.assign(L, { on: true, done: false, t: late(T.start), sector: 0, splits: [], hits: 0 }); this.say('line'); }
+    else if (L.on) {
+      if (L.sector < T.marks.length && passed(T.marks[L.sector][0])) { const t = L.t - late(T.marks[L.sector][0]); L.splits.push(t); this.say('split', { n: L.sector, name: T.marks[L.sector][1], t }); L.sector++; }
+      if (passed(T.finish)) { L.on = false; L.done = true; L.t -= late(T.finish); this.say('lap', { t: L.t, hits: L.hits, splits: [...L.splits] }); }
     }
     L.last = s;
   }
   // fastest sensible speed for the bend coming up, km/h, and how far away it is
   advice() {
     const r = this.world.road; if (!r.K) return null; const v = Math.max(3, this.car.u), mu = this.car.s.tyre.mu; let worst = null;
-    for (let x = 4; x < 160; x += 4) { const k = Math.abs(r.at(this.at.s + this.dir * x, 0, this.p).k), vc = Math.sqrt(mu * .86 * G / Math.max(k, 1e-4)), need = (v * v - vc * vc) / (2 * x), q = need / (mu * G * .7); if (!worst || q > worst.q) worst = { q, v: vc * 3.6, x, k }; }
+    for (let x = 4; x < 160; x += 4) { const k = Math.abs(r.at(this.at.s + this.dir * x, 0, this.p).k), vc = Math.sqrt(mu * .68 * G / Math.max(k, 1e-4)), need = (v * v - vc * vc) / (2 * x), q = need / (mu * G * .7); if (!worst || q > worst.q) worst = { q, v: vc * 3.6, x, k }; }
     return worst;
   }
 }

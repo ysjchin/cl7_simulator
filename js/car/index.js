@@ -3,7 +3,7 @@
 import * as THREE from '../../vendor/three/three.module.min.js';
 import { Shop } from './surface.js';
 import { buildBody } from './body.js';
-import { makeMaterials, canvasTex, PAINT } from './materials.js';
+import { makeMaterials, canvasTex, PAINT, LIGHT } from './materials.js';
 import { makeAtlas } from './atlas.js';
 import { buildDetails, buildPlates } from './details.js';
 import { LIP, SKIRT, REARLIP, WING, TIPS, HOOD } from './aero.js';
@@ -18,6 +18,7 @@ import { CAR } from '../data/car.js';
 export { EYE };
 let haloT = null; const haloTex = () => haloT ||= canvasTex(128, 128, g => { const r = g.createRadialGradient(64, 64, 0, 64, 64, 64); r.addColorStop(0, 'rgba(255,255,255,.95)'); r.addColorStop(.08, 'rgba(255,255,255,.55)'); r.addColorStop(.25, 'rgba(255,255,255,.16)'); r.addColorStop(.6, 'rgba(255,255,255,.035)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 128, 128); });
 const PIVOT = .32;                                                        // height the body rolls about
+const CABIN = ['dash', 'door', 'leather', 'suede', 'cloth', 'seatSide', 'carpet', 'headliner', 'dashTrim', 'silver'];
 const SEE_THROUGH = ['paint', 'paintHood', 'carbon', 'hoodUnder', 'black', 'liner', 'glassF', 'glassS', 'glassB', 'glassR', 'ceramic', 'sash', 'gloss', 'headliner', 'dash', 'dashTrim', 'silver', 'door', 'cloth', 'seatSide', 'suede', 'carpet', 'leather', 'lens', 'tailRed', 'tailStop', 'tailAmberL', 'tailAmberR', 'tailClear', 'indicatorL', 'indicatorR', 'visor', 'grilleBar', 'paintDark', 'titanium', 'lampBlack', 'bayWhite', 'honeycomb', 'darkChrome', 'gap', 'decal', 'plate', 'atlasCard', 'reflector'];
 // lever positions seen from the driver's seat: [across, fore-aft]
 const PARKED = { key: 0, dial: { glow: .3, sweep: 0, fuel: 0, temp: 0 }, lit: {}, odo: 0, km: 0 };                // nobody in the car
@@ -104,12 +105,13 @@ export class Car {
   // v is a Vehicle (or null for a parked car), look = {steer, gear, headlamps...}
   pose(v, dt, look = {}) {
     const steer = v ? v.ctl.steer : look.steer || 0, lock = CAR.steerLock * Math.PI / 180;
-    this.pivot.position.set(0, PIVOT + (this.rideY || 0) + (v ? 0 : 0), CAR.wheelbase * .39);
+    // the body floats on its springs while each wheel follows the road; the arms lean the wheels a little as it rolls
+    this.pivot.position.set(0, PIVOT + (this.rideY || 0) + (v ? v.hv : 0), CAR.wheelbase * .39);
     this.body.position.set(0, -PIVOT, -CAR.wheelbase * .39);
     this.pivot.rotation.set(v ? v.th : 0, 0, v ? -v.phi : 0);
     for (let i = 0; i < 4; i++) {
       const w = this.wheels[i]; if (v) w.a += v.w[i] * dt;
-      w.knuckle.rotation.y = w.front ? -steer * lock : 0; w.knuckle.rotation.z = w.camber || 0; w.spin.rotation.x = -w.a * w.side;
+      w.knuckle.position.y = (this.R || .32) + (v ? v.zw[i] : 0); w.knuckle.rotation.y = w.front ? -steer * lock : 0; w.knuckle.rotation.z = (w.camber || 0) - (v ? v.phi * .4 : 0); w.spin.rotation.x = -w.a * w.side;
     }
     this.rim.rotation.z = -steer * lock * CAR.steerRatio;
     const want = look.lever || GATE[v ? v.gear : 0], kk = dt ? Math.min(1, dt * 16) : 1;
@@ -148,7 +150,9 @@ export class Car {
   }
   // hide what a camera inside the car should not see, or does not need
   // the roof keeps most of the sky off the dashboard, so the cabin gets its own, weaker reflection. lift: daylight thrown back up at the roof lining
-  shade(env, k = 1, lift = 0) { const M = this.M; for (const n of ['dash', 'door', 'leather', 'suede', 'cloth', 'seatSide', 'carpet', 'headliner', 'dashTrim', 'silver']) Object.assign(M[n], { envMap: env, envMapIntensity: k }); M.headliner.emissive.set('#b9b5ac'); M.headliner.emissiveIntensity = lift; }
+  shade(env, k = 1, lift = 0) { const M = this.M; this.inEnv = k; this.inLift = lift; for (const n of CABIN) Object.assign(M[n], { envMap: env, envMapIntensity: k }); M.headliner.emissive.set('#b9b5ac'); M.headliner.emissiveIntensity = lift; this.under(1, 1); }
+  // how much sun and sky reach the car where it is now, 1 in the open
+  under(sun, sky) { LIGHT.uSun.value = sun; if (sky === LIGHT.uSky.value && sky === this.sky) return; LIGHT.uSky.value = this.sky = sky; for (const n of CABIN) this.M[n].envMapIntensity = this.inEnv * sky; this.M.headliner.emissiveIntensity = this.inLift * sky; }
   inside(on) { this.M.headliner.side = THREE.DoubleSide; this.cockpit = on; }
   dispose() { this.cluster.dispose(); this.group.traverse(o => { if (o.isSprite) o.material.dispose(); else o.geometry?.dispose(); }); for (const m of Object.values(this.M)) m.dispose(); }
 }

@@ -6,6 +6,7 @@ import { buildSpec, clamp, G } from './sim/spec.js';
 import { buildWorkshop, contact } from './world/workshop.js';
 import { makeWorld } from './world/scene.js';
 import { beams } from './world/night.js';
+import { FAR } from './world/land.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), damp = (a, b, k, dt) => b + (a - b) * Math.exp(-k * dt);
 // garage viewpoints: look-at point, yaw (0 = from the front, + = towards the car's right), pitch, distance
@@ -34,12 +35,13 @@ export class Stage {
   drive(site, opt = {}) {
     this.leave(); this.mode = 'drive'; this.r.shadowMap.enabled = this.quality !== 'low'; this.world = makeWorld(this.r, this.scene, site, { ...opt, shadows: this.quality !== 'low' }); this.car.openTo = this.car.open = 0; this.car.xray(false);
     const { p, env } = this.world.sky, night = !!p.lights; this.car.shade(p.cabin ? env : null, p.cabin, night ? 0 : .2); this.blob ||= contact(); this.blob.material.opacity = night ? .8 : .62; this.blob.renderOrder = night ? 3 : 1; this.car.group.add(this.blob); this.blob.position.set(0, .012, CARZ(this.spec));
-    if (night) { this.beams = beams(this.car.body); this.car.body.updateMatrixWorld(true); }
+    if (night) { this.beams = beams(this.car.body); this.car.body.updateMatrixWorld(true); } this.sun = this.sky = 1;
+    if (!this.world.far) { this.cam.near = .05; this.cam.far = 2400; this.cam.updateProjectionMatrix(); }
     this.eye = { x: 0, y: 0, z: 0, yaw: null, p: 0, sx: 0, sy: 0 }; return this.world;
   }
   leave() {
     this.shop?.group.removeFromParent(); if (this.world) { this.world.dispose(); this.world = null; this.car.shade(null); } this.blob?.removeFromParent(); for (const l of this.beams || []) { l.target.removeFromParent(); l.removeFromParent(); l.dispose(); } this.beams = null;
-    this.cam.up.set(0, 1, 0); if (this.cam.parent !== this.scene) this.scene.add(this.cam);
+    const c = this.cam; c.up.set(0, 1, 0); if (c.parent !== this.scene) this.scene.add(c); c.layers.set(0); c.near = .05; c.far = 2400; c.updateProjectionMatrix();
   }
 
   // ---- garage camera
@@ -80,8 +82,19 @@ export class Stage {
   // engine: a Vehicle idling in the workshop, for the needles and the shake
   frame(dt, s, engine, el) {
     if (this.mode === 'garage') { this.car.pose(null, dt, { engine, el }); this.car.lights(el ? el.out : {}); if (engine) { const e = this.shake = (this.shake || 0) + dt; if (engine.on) this.car.pivot.rotation.z = Math.sin(e * 74) * .0007 * (engine.rpm < 1100 ? 1 : .3); } this.garageCam(dt); this.cam.updateMatrixWorld(true); this.camAt ||= V(0, 0, 0); this.cam.getWorldPosition(this.camAt); this.car.group.updateMatrixWorld(true); this.car.bloom(.3, this.camAt); }
-    else if (this.mode === 'drive' && s) { this.pose(s, dt); this.driveCam(s, dt); this.cam.updateMatrixWorld(true); this.camAt ||= V(0, 0, 0); this.cam.getWorldPosition(this.camAt); this.car.bloom(this.beams ? 1 : .22, this.camAt); const v = s.car; this.world.update({ x: v.x, y: s.at.y, z: v.z, cam: { position: this.camAt }, dt, s }); }
-    else return; this.r.render(this.scene, this.cam);
+    else if (this.mode === 'drive' && s) { this.pose(s, dt); this.driveCam(s, dt); this.cam.updateMatrixWorld(true); this.camAt ||= V(0, 0, 0); this.cam.getWorldPosition(this.camAt); this.car.bloom(this.beams ? 1 : .22, this.camAt); const v = s.car; this.world.update({ x: v.x, y: s.at.y, z: v.z, cam: { position: this.camAt }, dt, s }); this.shadeCar(s, dt); }
+    else return; this.paint();
+  }
+  // tunnels, bridges and trees take the light off the car as well as off the road
+  shadeCar(s, dt) {
+    const w = this.world, q = w.light ? w.light(s.at.s, s.at.d) : null, k = Math.min(1, dt * 14); if (!q) return; this.sun += (q[0] - this.sun) * k; this.sky += (q[1] - this.sky) * k; if (Math.abs(q[1] - this.sky) < .002) this.sky = q[1];
+    this.car.under(this.sun, this.sky); this.scene.environmentIntensity = w.sky.p.env * this.sky; w.sun.shadow.intensity = this.sun; this.blob.material.opacity = (w.sky.p.lights ? .8 : .62) * (.7 + .3 * this.sun);
+  }
+  // The New Territories are too deep for one drawing: the far country first, then everything near in front of it
+  paint() {
+    const r = this.r, c = this.cam, S = this.scene, w = this.mode === 'drive' && this.world; if (!w?.far) return r.render(S, c);
+    const shadows = r.shadowMap; c.near = w.far * .98; c.far = 30000; c.updateProjectionMatrix(); c.layers.set(FAR); shadows.autoUpdate = false; r.autoClear = true; r.render(S, c);
+    c.near = .1; c.far = w.far; c.updateProjectionMatrix(); c.layers.set(0); r.autoClear = false; r.clearDepth(); S.matrixWorldAutoUpdate = false; shadows.needsUpdate = true; r.render(S, c); S.matrixWorldAutoUpdate = true; shadows.autoUpdate = r.autoClear = true;
   }
   // keep the frame rate up by trading pixels, a step at a time
   // (a phone in low-power mode is held at 30 frames a second; then fewer pixels would not help, so put them back)

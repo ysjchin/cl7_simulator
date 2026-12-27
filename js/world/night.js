@@ -27,7 +27,7 @@ export function pools(road, at, half, { along = 15, across = 9 } = {}) {
   const n = Math.round(along / road.ds), cols = [-1, -.5, 0, .5, 1].map(k => k * half);
   const m = new THREE.Mesh(merge(at.map(([s, d]) => { const i0 = Math.round(s / road.ds), g = ribbon(road, () => cols.map(c => [c, .014, .5 + (c - d) / across / 2]), { from: i0 - n, to: i0 + n }), U = g.attributes.uv; for (let j = 0; j <= 2 * n; j++) for (let c = 0; c < cols.length; c++) U.setY(j * cols.length + c, j / n / 2); return g; })), poolMat()); m.renderOrder = 2; return m;
 }
-const halo = () => cache.halo ||= texture(canvas(64, 64, g => { const l = g.createRadialGradient(32, 32, 1, 32, 32, 32); l.addColorStop(0, '#fff'); l.addColorStop(.18, 'rgba(255,255,255,.75)'); l.addColorStop(.45, 'rgba(255,255,255,.16)'); l.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = l; g.fillRect(0, 0, 64, 64); }), { repeat: false });
+export const halo = () => cache.halo ||= texture(canvas(64, 64, g => { const l = g.createRadialGradient(32, 32, 1, 32, 32, 32); l.addColorStop(0, '#fff'); l.addColorStop(.18, 'rgba(255,255,255,.75)'); l.addColorStop(.45, 'rgba(255,255,255,.16)'); l.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = l; g.fillRect(0, 0, 64, 64); }), { repeat: false });
 // soft balls of light: list of [x, y, z, colour?]
 export function glows(list, size, opacity = .8, colour = SODIUM) {
   const g = new THREE.BufferGeometry(), c = new THREE.Color(); g.setAttribute('position', new THREE.Float32BufferAttribute(list.flatMap(p => p.slice(0, 3)), 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(list.flatMap(p => { c.set(p[3] || colour); return [c.r, c.g, c.b]; }), 3));

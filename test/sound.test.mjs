@@ -28,7 +28,7 @@ test('ABS chops it into chirps, and one side at a time stays on its side', () =>
 });
 test('tyres are quiet when cruising, sing in a hard bend and under wheelspin', () => {
   const v = new Vehicle(spec); v.reset({ speed: 25, gear: 5, running: true }); v.ctl.throttle = .2; for (let i = 0; i < 1500; i++) v.step(.001); let o = tyreNoise(v); assert.equal(o.sqL + o.sqR, 0); assert.ok(o.scrub < .05);
-  v.reset({ speed: 20, gear: 3, running: true }); v.ctl.throttle = .3; for (let i = 0; i < 1600; i++) { v.ctl.steer = Math.min(.5, i / 900); v.step(.001); } o = tyreNoise(v); assert.ok(o.sqL > .8, 'right-hand bend: the left tyres carry the car'); assert.ok(o.sqL > o.sqR); assert.ok(o.lock < .4);
+  v.reset({ speed: 20, gear: 3, running: true }); v.ctl.throttle = .3; for (let i = 0; i < 1600; i++) { v.ctl.steer = Math.min(.5, i / 900); v.step(.001); } o = tyreNoise(v); assert.ok(o.sqL > .7, `right-hand bend: the left tyres carry the car (${o.sqL.toFixed(2)})`); assert.ok(o.sqL > o.sqR); assert.ok(o.lock < .4);
   v.reset({ speed: 0, gear: 1, running: true }); v.ctl.steer = 0; v.ctl.throttle = 1; v.we = 600; for (let i = 0; i < 400; i++) { v.ctl.clutch = Math.max(0, 1 - i / 60); v.step(.001); } o = tyreNoise(v); assert.ok(o.sqL > .5 && o.lock > .9, 'wheelspin');
   v.reset({ speed: 28, gear: 4, running: true }); v.ctl.throttle = 0; v.ctl.clutch = 1; v.ctl.brake = 1; for (let i = 0; i < 1500; i++) v.step(.001); o = tyreNoise(v); assert.equal(o.abs, 1); assert.ok(o.sqL > .15 && o.lock > .9, 'chirping under ABS');
 });
