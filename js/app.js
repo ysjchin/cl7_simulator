@@ -80,7 +80,12 @@ class App {
   measure() { const b = this.st.builds[this.st.sheet], k = JSON.stringify([b.parts, b.tune]); if (k === this.mk) return; this.mk = k; this.fig = onPaper(b); this.garage.figures(this.fig, this.stockFig); clearTimeout(this.mt); this.mt = setTimeout(() => this.bench.run(b, f => { if (this.mk === k) { this.fig = f; this.garage.figures(f, this.stockFig); } }), 160); }
   home() { this.garage.view('home'); this.garage.draw(); }
   pane(n) { this.sound.unlock(); return { sites: sitesPane, plate: platePane, dyno: dynoPane, settings: settingsPane }[n](this); }
-  async share() { const b = this.st.builds[this.st.sheet], url = `${location.origin}${location.pathname}#b=${toCode(b)}`; try { if (navigator.share) await navigator.share({ title: `CL7 工房：${b.plate}`, url }); else { await navigator.clipboard.writeText(url); note('連結抄低咗，貼俾朋友就開到你呢套改裝。'); } } catch (e) { if (e.name !== 'AbortError') note('分享唔到，抄低網址列都得。'); } }
+  async share() {
+    const b = this.st.builds[this.st.sheet], url = `${location.origin}${location.pathname}#b=${toCode(b)}`;
+    if (self !== top) return note('呢個預覽框入面分享唔到。直接開個網站就用得。');                         // the frame's own address opens nothing for a friend
+    if (navigator.share) try { return await navigator.share({ title: `CL7 工房：${b.plate}`, url }); } catch (e) { if (e.name === 'AbortError') return; }
+    try { await navigator.clipboard.writeText(url); note('連結抄低咗，貼俾朋友就開到你呢套改裝。'); } catch { note('分享唔到。試下用 Safari 直接開呢個網頁。'); }
+  }
   // sitting in the car turns the key to ON, so the warning lights go through their check; getting out takes it back
   sit(on) { if (this.idle || this.priming) return; this.el.turnKey(on ? 2 : 0); if (on) this.wake(7500); }
   // engine running in the workshop
