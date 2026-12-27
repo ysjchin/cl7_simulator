@@ -129,7 +129,7 @@ npm run precache
 
 ## 鳴謝同授權
 
-- 車房同街邊十三件道具嚟自 [NVIDIA SimReady Assets](https://huggingface.co/datasets/nvidia/simready-assets)，[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。改動：減面、貼圖轉做頂點顏色、合併成 `assets/props.bin`。用咗嘅資產：`equipment_rolling_tool_chest_cabinet_combo_d01`、`furniture_workbench_standard_d01`、`serviceTool_engine_crane_a01`、`storage_tire_rack_a01`、`testingTool_wheel_balancing_machine_a01`、`tireTool_tire_changer_a01`、`vehicleSupport_floor_jack_a01`、`vehicleSupport_jack_stand_b01`、`tools_fireExtinguisher_powder_a01`、`tools_jerryCan_c01`、`drum_steel_a01`、`construction_trafficCone_29inch_a01`、`vehicle_scooter_white_a01`。
+- 車房同街邊十三件道具嚟自 [NVIDIA SimReady Assets](https://huggingface.co/datasets/nvidia/simready-assets)，[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。改動：減面、貼圖轉做頂點顏色、合併成 `assets/props.txt`。用咗嘅資產：`equipment_rolling_tool_chest_cabinet_combo_d01`、`furniture_workbench_standard_d01`、`serviceTool_engine_crane_a01`、`storage_tire_rack_a01`、`testingTool_wheel_balancing_machine_a01`、`tireTool_tire_changer_a01`、`vehicleSupport_floor_jack_a01`、`vehicleSupport_jack_stand_b01`、`tools_fireExtinguisher_powder_a01`、`tools_jerryCan_c01`、`drum_steel_a01`、`construction_trafficCone_29inch_a01`、`vehicle_scooter_white_a01`。
 - [three.js](https://threejs.org/)，MIT（`vendor/three/LICENSE`）。
 - [Barlow Condensed](https://github.com/jpt/barlow)，SIL Open Font License（`vendor/fonts/OFL.txt`）。
 

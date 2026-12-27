@@ -39,8 +39,8 @@ export function buildWorkshop(renderer) {
   const dark = new THREE.Scene(), was = tubes.material.color.clone(); { const c = room.clone(true); c.position.z = 0; c.position.y = -.75; dark.add(c); c.traverse(m => { if (m.isMesh) { m.material = m.material.clone(); if (m.geometry === tubes.geometry) m.material.color.setScalar(26); else if (m.material.isMeshStandardMaterial) m.material = basic({ map: m.material.map, color: '#8f9394' }); else if (m.material.isMeshBasicMaterial) m.material.color.multiplyScalar(m.material.map ? .62 : .5); } }); }
   const pm = new THREE.PMREMGenerator(renderer), env = pm.fromScene(dark, .012, .1, 40).texture; pm.dispose(); dark.traverse(m => m.material?.dispose?.()); void was;
   const light = new THREE.Group(); light.add(new THREE.HemisphereLight('#f6faff', '#8b8f8c', .55)); const key = new THREE.DirectionalLight('#ffffff', .7); key.position.set(1.4, 6, -3); light.add(key); group.add(light);
-  loadProps().then(k => k && furnish(k, { left: sideL, right: sideR, back, floor: room }));
-  return { group, env, room,
+  const ready = loadProps().then(k => { if (k) furnish(k, { left: sideL, right: sideR, back, floor: room }); });   // the tools come later than the room
+  return { group, env, room, ready,
     update(cam) { const x = cam.position.x, z = cam.position.z - CZ; for (const w of walls) { if (w.userData.up) w.visible = cam.position.y < H - .1; else { const [a, b] = w.userData.out; w.visible = x * a + z * b < (a ? W / 2 : L / 2) - .05; } } },
   };
 }

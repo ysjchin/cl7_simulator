@@ -1,12 +1,14 @@
 // Workshop equipment and street furniture, simplified from NVIDIA's SimReady assets (CC BY 4.0, see README).
-// One small gzipped file. If it cannot be read the workshop is simply emptier; nothing else depends on it.
+// One small gzipped file, written out as base64 text because some hosts will not hand out unknown binary types.
+// If it cannot be read the workshop is simply emptier; nothing else depends on it.
 import * as THREE from '../../vendor/three/three.module.min.js';
 
 let set;
 export const loadProps = () => set ||= read().catch(() => null);
 async function read() {
-  if (!globalThis.DecompressionStream) return null; const r = await fetch(new URL('../../assets/props.bin', import.meta.url)); if (!r.ok) return null;
-  const buf = await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(), b = new Uint8Array(buf), n = new DataView(buf).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(b.subarray(4, 4 + n))), out = {}, k = new THREE.Color();
+  if (!globalThis.DecompressionStream) return null; const r = await fetch(new URL('../../assets/props.txt', import.meta.url)); if (!r.ok) return null;
+  const txt = atob(await r.text()), zip = new Uint8Array(txt.length); for (let i = 0; i < zip.length; i++) zip[i] = txt.charCodeAt(i);
+  const buf = await new Response(new Blob([zip]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(), b = new Uint8Array(buf), n = new DataView(buf).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(b.subarray(4, 4 + n))), out = {}, k = new THREE.Color();
   const pal = head.c.map(([r, g, b]) => { k.setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace); return [k.r, k.g, k.b].map(c => .022 + c * .978); });           // (pure black would read as a hole)
   // positions and indices are stored as differences, high bytes first, because that packs tightest
   for (const [name, p] of Object.entries(head.p)) {
