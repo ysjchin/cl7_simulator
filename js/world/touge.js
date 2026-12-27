@@ -3,9 +3,10 @@ import * as THREE from '../../vendor/three/three.module.min.js';
 import { makeRoad } from './sites.js';
 import { asphalt, grass, shotcrete, foliage, signs, signCard, texture, rng } from './paint.js';
 import { lam, basic, smooth, ribbon, runs, merge, tint, instances, treeCards } from './build.js';
+import { pools, glows, studs, harbour } from './night.js';
 
 const SUMMIT = [505, -420, 176], HALF = 3.9;
-export function buildTouge() {
+export function buildTouge({ night = false } = {}) {
   const road = makeRoad('touge'), N = road.n, group = new THREE.Group(), r = rng(7), keep = [];
   const n2 = (() => { const G = 64, a = new Float32Array(G * G).map(() => r()); return (x, z) => { x = ((x % G) + G) % G; z = ((z % G) + G) % G; const i = x | 0, j = z | 0, f = x - i, g = z - j, u = f * f * (3 - 2 * f), v = g * g * (3 - 2 * g), p = (b, c) => a[(c % G) * G + (b % G)]; return (p(i, j) * (1 - u) + p(i + 1, j) * u) * (1 - v) + (p(i, j + 1) * (1 - u) + p(i + 1, j + 1) * u) * v; }; })();
   const fbm = (x, z) => n2(x * .010, z * .010) * .55 + n2(x * .027 + 9, z * .027) * .28 + n2(x * .071, z * .071 + 5) * .17;
@@ -31,7 +32,7 @@ export function buildTouge() {
   const tg = new THREE.BufferGeometry(); tg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); tg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); tg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); tg.setIndex(idx); tg.computeVertexNormals();
   const grassT = texture(grass()), grassM = lam({ map: grassT, vertexColors: true }); grassM.color.setScalar(1.28); const land = new THREE.Mesh(tg, grassM); land.receiveShadow = true; group.add(land);
   const ground = (x, z) => { const fx = (x - X0) / (X1 - X0) * nx, fz = (z - Z0) / (Z1 - Z0) * nz, i = Math.max(0, Math.min(nx - 1, fx | 0)), j = Math.max(0, Math.min(nz - 1, fz | 0)), u = fx - i, v = fz - j, k = j * (nx + 1) + i; return u + v < 1 ? H[k] + (H[k + 1] - H[k]) * u + (H[k + nx + 1] - H[k]) * v : H[k + nx + 2] + (H[k + nx + 1] - H[k + nx + 2]) * (1 - u) + (H[k + 1] - H[k + nx + 2]) * (1 - v); };
-  const sea = new THREE.Mesh(new THREE.PlaneGeometry(5000, 5000).rotateX(-Math.PI / 2), basic({ color: '#7ea6b8' })); sea.position.set(300, -1, 0); group.add(sea);
+  const sea = new THREE.Mesh(new THREE.PlaneGeometry(5000, 5000).rotateX(-Math.PI / 2), basic({ color: night ? '#0b1322' : '#7ea6b8' })); sea.position.set(300, -1, 0); group.add(sea); if (night) group.add(harbour(300, -60));
 
   // ---- shade: sunlight blocked by trees on the sunny side, painted into the road's vertex colours
   const shade = (i, d) => { const k = fbm(road.X[i] * 6 + d * 9, road.Z[i] * 6 - d * 7), side = smooth(-.1, .7, (road.TX[i] * -.36 - road.TZ[i] * -.46)); return 1 - (.10 + .30 * side) * smooth(.44, .60, k); };
@@ -52,26 +53,32 @@ export function buildTouge() {
       for (let i = a; i <= b; i += 2) { const q = ((i % N) + N) % N, d = sg * (railAt + .09), x = road.X[q] - road.TZ[q] * d, z = road.Z[q] + road.TX[q] * d; posts.push([x, road.Y[q] + road.B[q] * d - .3, z, Math.atan2(-road.TX[q], -road.TZ[q])]); } } }
   add(merge(beam), lam({ color: '#b4b9bc', vertexColors: true, side: THREE.DoubleSide })); const pg = new THREE.BoxGeometry(.10, 1.05, .07).translate(0, .5, 0); group.add(instances(pg, lam({ color: '#83888b' }), posts));
   // ---- lettering, warning boards, start line
-  const signT = texture(signs(), { repeat: false }), signM = lam({ map: signT, side: THREE.DoubleSide }), paintM = lam({ map: signT, transparent: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, depthWrite: false }), S3 = [], P3 = [], bars = [];
-  const V = new THREE.Vector3(), put = (geo, s, d, y, turn = 0, list = S3) => { const a = road.at(s, d); geo.rotateY(a.yaw + turn); geo.translate(a.x, a.y + y, a.z); list.push(geo); return a; };
+  const signT = texture(signs(), { repeat: false }), signM = lam({ map: signT, side: THREE.DoubleSide, alphaTest: .4, color: new THREE.Color().setScalar(night ? 2 : 1) }), paintM = lam({ map: signT, transparent: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, depthWrite: false }), S3 = [], P3 = [], bars = [];
+  const keepClear = [], put = (geo, s, d, y, turn = 0, list = S3) => { const a = road.at(s, d); geo.rotateY(a.yaw + turn); geo.translate(a.x, a.y + y, a.z); list.push(geo); if (list === S3) keepClear.push([a.x, a.z]); return a; }, hides = (x, z, w) => keepClear.some(([a, b]) => (a - x) ** 2 + (b - z) ** 2 < w * w);
   const flat = (n, w, l, s, d) => { const g = signCard(n, w, l).rotateX(-Math.PI / 2), P = g.attributes.position; for (let i = 0; i < P.count; i++) { const a = road.at(s - P.getZ(i), d + P.getX(i)); P.setXYZ(i, a.x, a.y + .012, a.z); } g.computeVertexNormals(); P3.push(g); };
   const R = i => 1 / Math.max(1e-4, Math.abs(road.K[i])), tight = runs(N, i => R(i) < 62, 6);
   for (const [a, b] of tight) { const mid = ((a + b) / 2 | 0), turn = Math.sign(road.K[((mid % N) + N) % N]), out = -turn;          // + = bends right, boards stand on the left
-    for (let i = a + 3; i <= b; i += 6) { const g = signCard('chev', .62, .62); if (turn < 0) g.scale(-1, 1, 1); const s = i * road.ds; put(g, s, out * 4.95, 1.18, out * -.5); const c = new THREE.CylinderGeometry(.03, .03, 1.1, 6).translate(0, .5, -.02); put(tint(c, '#8b8f92'), s, out * 4.95, 0, out * -.5, bars); }
+    for (let i = a + 3; i <= b; i += 6) { const g = signCard('chev', .62, .62); if (turn < 0) g.scale(-1, 1, 1); const s = i * road.ds; put(g, s, out * 4.95, 1.18, out * -.5); const c = new THREE.CylinderGeometry(.03, .03, 1.1, 6).translate(0, .5, -.045); put(tint(c, '#8b8f92'), s, out * 4.95, 0, out * -.5, bars); }
     flat('slow', 2.0, 5.2, (a * road.ds) - 26, -1.9); flat('slow', 2.0, 5.2, (b * road.ds) + 26, 1.9); const G = P3[P3.length - 1], U = G.attributes.uv, tmp = [0, 1, 2, 3].map(i => [U.getX(i), U.getY(i)]); [3, 2, 1, 0].forEach((k, i) => U.setXY(i, ...tmp[k]));
-    put(signCard('bend', .9, .9), a * road.ds - 44, -4.9, 2.2, .06); put(tint(new THREE.CylinderGeometry(.035, .035, 2.4, 6).translate(0, 1.1, -.02), '#8b8f92'), a * road.ds - 44, -4.9, 0, 0, bars); }
-  flat('check', 7.36, .9, 6, 0); put(signCard('limit', .7, .7), 24, -4.9, 2.2); put(tint(new THREE.CylinderGeometry(.035, .035, 2.5, 6).translate(0, 1.1, -.02), '#8b8f92'), 24, -4.9, 0, 0, bars);
+    put(signCard('bend', .9, .9), a * road.ds - 44, -4.9, 2.2, .06); put(tint(new THREE.CylinderGeometry(.035, .035, 2.4, 6).translate(0, 1.1, -.05), '#8b8f92'), a * road.ds - 44, -4.9, 0, 0, bars); }
+  flat('check', 7.36, .9, 6, 0); put(signCard('limit', .7, .7), 24, -4.9, 2.2); put(tint(new THREE.CylinderGeometry(.035, .035, 2.5, 6).translate(0, 1.1, -.05), '#8b8f92'), 24, -4.9, 0, 0, bars);
   add(merge(S3), signM); const pm = add(merge(P3), paintM); pm.renderOrder = 1; add(merge(bars), lam({ vertexColors: true }));
-  // ---- lamp posts
-  { const pole = tint(new THREE.CylinderGeometry(.055, .095, 7.6, 8).translate(0, 3.8, 0), '#8f9598'), arm = tint(new THREE.CylinderGeometry(.035, .045, 1.9, 6).rotateZ(Math.PI / 2 - .12).translate(-.9, 7.62, 0), '#8f9598'), head = tint(new THREE.BoxGeometry(.62, .10, .22).translate(-1.95, 7.72, 0), '#c9ccca'), L = [];
-    for (let s = 20; s < road.length; s += 46) { const i = Math.round(s / road.ds) % N, k = drop(1, i) || bank[1].wall[i] < 2 ? 1 : 0, a = road.at(s, k ? 5.0 : -5.0); L.push([a.x, a.y - .1, a.z, a.yaw + (k ? 0 : Math.PI)]); } group.add(instances(merge([pole, arm, head]), lam({ vertexColors: true }), L)); }
+  // ---- lamp posts: only at the bends and by the start line, as on most hill roads here
+  const lamps = []; { const pole = tint(new THREE.CylinderGeometry(.055, .095, 7.6, 8).translate(0, 3.8, 0), '#8f9598'), arm = tint(new THREE.CylinderGeometry(.035, .045, 1.9, 6).rotateZ(Math.PI / 2 - .12).translate(-.9, 7.62, 0), '#8f9598'), head = tint(new THREE.BoxGeometry(.62, .10, .22).translate(-1.95, 7.72, 0), '#c9ccca'), L = [], at = [-22, 12];
+    for (const [a, b] of tight) { const l = (b - a) * road.ds, n = Math.max(1, Math.round(l / 34)); for (let j = 0; j < n; j++) at.push(a * road.ds + (j + .5) / n * l); }
+    for (const s of at.map(s => road.wrap(s)).sort((a, b) => a - b)) { const i = Math.round(s / road.ds) % N, k = drop(1, i) || bank[1].wall[i] < 2 ? 1 : 0, a = road.at(s, k ? 5.0 : -5.0), h = road.at(s, k ? 3.05 : -3.05); L.push([a.x, a.y - .1, a.z, a.yaw + (k ? 0 : Math.PI)]); lamps.push({ s, d: k ? 3.05 : -3.05, x: h.x, y: a.y + 7.62, z: h.z }); }
+    group.add(instances(merge([pole, arm, head]), lam({ vertexColors: true }), L));
+    if (night) { group.add(pools(road, lamps.map(l => [l.s, l.d]), HALF), glows(lamps.map(l => [l.x, l.y - .08, l.z]), 3.6, .9), instances(new THREE.BoxGeometry(.5, .03, .18), basic({ color: '#ffe2b4', fog: false }), lamps.map(l => [l.x, l.y - .07, l.z, road.at(l.s).yaw]))); } }
+  const lampAt = (s, o = {}) => { let b = null, m = 1e9; for (const l of lamps) { let d = l.s - s; d -= Math.round(d / road.length) * road.length; if (Math.abs(d) < Math.abs(m)) { m = d; b = l; } } return Object.assign(o, b, { ds: m }); };
+  // ---- cat's eyes along the centre line, reflectors on the barrier: red on the left, amber on the right
+  let shine = null; if (night) { const E = []; for (let s = 4; s < road.length; s += 9) { const p = road.at(s, 0); E.push([p.x, p.y + .03, p.z, '#ffffff']); } for (let i = 0; i < N; i += Math.round(12 / road.ds)) for (const k of [0, 1]) if (drop(k, i) || bank[k].wall[i] < .7) { const p = road.at(i * road.ds, (k ? 1 : -1) * 4.44); E.push([p.x, p.y + .64, p.z, k ? '#ffa42e' : '#ff3a2a']); } shine = studs(E); group.add(shine); }
   // ---- trees and scrub, thinned where the view opens out
-  const leafT = texture(foliage(), { repeat: false, aniso: 4 }), leafM = basic({ map: leafT, alphaTest: .42, side: THREE.DoubleSide }), T = [[], [], [], []], tones = ['#ffffff', '#dfe6d4', '#fff6e2', '#cbd8c4', '#eef2e2'];
+  const leafT = texture(foliage(), { repeat: false, aniso: 4 }), leafM = (night ? lam : basic)({ map: leafT, alphaTest: .42, side: THREE.DoubleSide }), T = [[], [], [], []], tones = ['#ffffff', '#dfe6d4', '#fff6e2', '#cbd8c4', '#eef2e2'];
   const view = s => Math.sin(s * .0085 + 1.3) > .45 || Math.sin(s * .021) > .86; const o = {};
   for (let i = 0; i < 6600; i++) { const near = i < 3000; let x, z, a; if (near) { const s = r() * road.length, d = (r() < .5 ? -1 : 1) * (7.4 + r() ** 1.8 * 46); const p = road.at(s, d); x = p.x; z = p.z; } else { x = X0 + 30 + r() * (X1 - X0 - 60); z = Z0 + 30 + r() * (Z1 - Z0 - 60); }
     road.locate(x, z, -1, o); a = Math.abs(o.d); const k = o.d > 0 ? 1 : 0, w = bank[k].wall[o.i]; if (a < 6.9 + .55 * w + (w > .7 ? .8 : 0)) continue; const y = ground(x, z); if (y < 1.5) continue; if (drop(k, o.i) && a < 34 && view(o.s) && y > road.Y[o.i] - 13) continue;
-    const t = r() < .36 ? 0 : r() < .55 ? 1 : 2, h = (4.6 + r() * 5.2) * (a < 12 ? .8 : a > 70 ? .82 : 1); T[t].push([x, y - .35, z, r() * 3.14, h * (t === 2 ? .72 : 1.12), h, h * (t === 2 ? .72 : 1.12), tones[r() * 5 | 0]]); }
-  for (let s = 0; s < road.length; s += 1.5) for (const k of [0, 1]) { if (r() < .28) continue; const i = Math.round(s / road.ds) % N, w = bank[k].wall[i], d = (k ? 1 : -1) * (w > .7 ? 5.6 + .55 * w + r() * 1.2 : 5.5 + r() * 1.8), p = road.at(s + r(), d); const h = .7 + r() * 1.2 + (w > .7 ? .5 : 0); T[3].push([p.x, (w > .7 ? road.Y[i] + road.B[i] * d + w + .05 : p.y - .3) - .1, p.z, r() * 3.14, h * 1.9, h, h * 1.9, tones[r() * 5 | 0]]); }
-  T.forEach((l, k) => group.add(instances(treeCards(k, k === 3 ? 2 : 3), leafM, l)));
-  return { road, group, lim: 3.62, spawn: { s: -14, d: -1.85 }, ground, lane: -1.85, shadowPlane: true };
+    const t = r() < .36 ? 0 : r() < .55 ? 1 : 2, h = (4.6 + r() * 5.2) * (a < 12 ? .8 : a > 70 ? .82 : 1); if (near && hides(x, z, h * (t === 2 ? .36 : .56) + .5)) continue; T[t].push([x, y - .35, z, r() * 3.14, h * (t === 2 ? .72 : 1.12), h, h * (t === 2 ? .72 : 1.12), tones[r() * 5 | 0]]); }
+  for (let s = 0; s < road.length; s += 1.5) for (const k of [0, 1]) { if (r() < .28) continue; const i = Math.round(s / road.ds) % N, w = bank[k].wall[i], d = (k ? 1 : -1) * (w > .7 ? 5.6 + .55 * w + r() * 1.2 : 5.5 + r() * 1.8), p = road.at(s + r(), d); const h = .7 + r() * 1.2 + (w > .7 ? .5 : 0); if (hides(p.x, p.z, h * .95 + .2)) continue; T[3].push([p.x, (w > .7 ? road.Y[i] + road.B[i] * d + w + .05 : p.y - .3) - .1, p.z, r() * 3.14, h * 1.9, h, h * 1.9, tones[r() * 5 | 0]]); }
+  T.forEach((l, k) => group.add(instances(treeCards(k, k === 3 ? 2 : 3, night), leafM, l)));
+  return { road, group, sky: night ? 'night' : 'day', lampAt, studs: shine, lim: 3.62, spawn: { s: -14, d: -1.85 }, ground, lane: -1.85, shadowPlane: true };
 }

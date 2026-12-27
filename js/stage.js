@@ -5,6 +5,7 @@ import { D } from './car/kit.js';
 import { buildSpec, clamp, G } from './sim/spec.js';
 import { buildWorkshop, contact } from './world/workshop.js';
 import { makeWorld } from './world/scene.js';
+import { beams } from './world/night.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), damp = (a, b, k, dt) => b + (a - b) * Math.exp(-k * dt);
 // garage viewpoints: look-at point, yaw (0 = from the front, + = towards the car's right), pitch, distance
@@ -28,16 +29,16 @@ export class Stage {
 
   garage() {
     if (this.mode === 'garage') return; this.leave(); this.mode = 'garage'; this.shop ||= buildWorkshop(this.r); this.scene.add(this.shop.group);
-    Object.assign(this.scene, { environment: this.shop.env, environmentIntensity: 1, fog: null, background: new THREE.Color('#c9cecb') }); this.r.toneMappingExposure = 1; this.r.shadowMap.enabled = false; this.place(); this.car.inside(false); this.look('home', true);
+    Object.assign(this.scene, { environment: this.shop.env, environmentIntensity: 1, fog: null, background: new THREE.Color('#c9cecb') }); this.r.toneMappingExposure = 1; this.r.shadowMap.enabled = false; this.place(); this.car.inside(false); this.car.shade(null, 1, .16); this.look('home', true);
   }
   drive(site, opt = {}) {
     this.leave(); this.mode = 'drive'; this.r.shadowMap.enabled = this.quality !== 'low'; this.world = makeWorld(this.r, this.scene, site, { ...opt, shadows: this.quality !== 'low' }); this.car.openTo = this.car.open = 0; this.car.xray(false);
-    const night = !!this.world.sky.p.lights; this.blob ||= contact(); this.blob.material.opacity = night ? .8 : .62; this.blob.renderOrder = night ? 3 : 1; this.car.group.add(this.blob); this.blob.position.set(0, .012, CARZ(this.spec));
-    if (night) { this.beams = [[150, 78, .60, .85, 1.25, -.30, -21], [330, 150, .30, .95, 1.1, .02, -30]].map(([power, reach, cone, soft, fade, y, z]) => { const l = new THREE.SpotLight('#fff0d8', 0, reach, cone, soft, fade); l.userData.power = power; l.position.set(0, .70, -1.2); l.target.position.set(y < 0 ? -.35 : 0, y, z); this.car.body.add(l, l.target); return l; }); this.car.body.updateMatrixWorld(true); }
+    const { p, env } = this.world.sky, night = !!p.lights; this.car.shade(p.cabin ? env : null, p.cabin, night ? 0 : .2); this.blob ||= contact(); this.blob.material.opacity = night ? .8 : .62; this.blob.renderOrder = night ? 3 : 1; this.car.group.add(this.blob); this.blob.position.set(0, .012, CARZ(this.spec));
+    if (night) { this.beams = beams(this.car.body); this.car.body.updateMatrixWorld(true); }
     this.eye = { x: 0, y: 0, z: 0, yaw: null, p: 0, sx: 0, sy: 0 }; return this.world;
   }
   leave() {
-    this.shop?.group.removeFromParent(); if (this.world) { this.world.dispose(); this.world = null; } this.blob?.removeFromParent(); for (const l of this.beams || []) { l.target.removeFromParent(); l.removeFromParent(); l.dispose(); } this.beams = null;
+    this.shop?.group.removeFromParent(); if (this.world) { this.world.dispose(); this.world = null; this.car.shade(null); } this.blob?.removeFromParent(); for (const l of this.beams || []) { l.target.removeFromParent(); l.removeFromParent(); l.dispose(); } this.beams = null;
     this.cam.up.set(0, 1, 0); if (this.cam.parent !== this.scene) this.scene.add(this.cam);
   }
 

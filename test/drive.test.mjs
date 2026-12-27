@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { Session } from '../js/drive/session.js'; import { makeRoad } from '../js/world/sites.js'; import { buildSpec } from '../js/sim/spec.js'; import { stockBuild, presetBuild } from '../js/data/parts.js';
+import { Session } from '../js/drive/session.js'; import { makeRoad } from '../js/world/sites.js'; import { buildSpec } from '../js/sim/spec.js'; import { stockBuild, presetBuild } from '../js/data/parts.js'; import { Coach } from '../js/drive/coach.js';
 
 const spec = buildSpec(stockBuild()), touge = { road: makeRoad('touge'), lim: 3.62, lane: -1.85, spawn: { s: -14, d: -1.85 } }, hw = { road: makeRoad('highway'), lim: [-7.1, 6.2], lanes: [-3.125, .525, 4.175], lane: .525, spawn: { s: 237, d: .525 } };
 const F = 1 / 60;
@@ -44,4 +44,14 @@ test('changing lane: indicator first, and it cancels when the car is across', ()
   s.reset({ running: true }); s.input.throttle = .6; run(9); assert.ok(s.car.kmh > 50); s.events.length = 0;
   const d0 = s.laneD; s.shiftLane(-1); if (s.laneD === d0) s.shiftLane(1); assert.ok(s.events.some(e => e.type === 'nosignal'), 'told off for not signalling'); run(6); assert.ok(Math.abs(s.at.d - s.laneD) < .5);
   const back = Math.sign(d0 - s.laneD) * s.dir; s.events.length = 0; assert.equal(s.el.signal(back), ''); s.shiftLane(back); assert.ok(!s.events.some(e => e.type === 'nosignal')); run(1); assert.equal(s.el.turn, back); run(8); assert.equal(s.el.turn, 0, 'cancelled by itself');
+});
+
+test('main beam: a word when somebody is in front, not every second, and none on dipped', () => {
+  const s = new Session({ spec, world: { ...hw, traffic: true, twoWay: { from: 8.3, lanes: [11, 14.7, 18.3] } }, site: 'highway', mode: 'auto', steer: 'auto', lamps: 2 }), c = new Coach(s); let n = 0; const say = c.say.bind(c); c.say = (k, t, ...a) => { if (t === '收高燈') n++; say(k, t, ...a); };
+  const run = t => { for (let i = 0; i < t * 60; i++) { s.update(F); for (const e of s.events.splice(0)) c.event(e); c.update(F); } }; s.reset({ running: true }); const o = s.others.find(o => o.dir > 0), near = () => { o.s = s.at.s + 60; o.d = s.world.lanes[0]; };
+  near(); run(1); assert.equal(n, 0, 'dipped beam bothers nobody'); s.el.main(); assert.ok(s.el.high); near(); run(1); assert.equal(n, 1); near(); run(5); assert.equal(n, 1, 'said once');
+});
+
+test('a gear in and the clutch up: the starter stays quiet and the coach says why', () => {
+  const s = new Session({ spec, world: hw, site: 'highway', mode: 'manual', steer: 'auto' }), c = new Coach(s); s.input.clutch = 1; s.gear(1); assert.equal(s.start(), ''); s.input.clutch = 0; let told = false; for (let i = 0; i < 180; i++) { s.update(F); for (const e of s.events.splice(0)) { c.event(e); if (e.type === 'noclutch') told = true; } } assert.ok(told && !s.car.on && c.msg.title === '著唔到車');
 });

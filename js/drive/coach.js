@@ -16,6 +16,7 @@ export class Coach {
   event(e) {
     if (e.type === 'stall') { this.stall = e; if (this.L) this.last = '死火'; this.L = null; }
     if (e.type === 'grind') this.say('bad', '打牙！', { clutch: '極子要踩到底先轉到波。', moving: '停定晒先入得後波。', speed: '呢個速度入呢個波，引擎會爆錶。' }[e.why] || '', 2.4);
+    if (e.type === 'noclutch') this.say('warn', '著唔到車', '入咗波就要踩盡極子先著到車，或者推返去空波。', 2.8);
     if (e.type === 'deny') this.say('warn', '入唔到波', e.why === 'speed' ? '車速太高，落呢個波會超轉。' : '停定晒先入得後波。', 2);
     if (e.type === 'overrev') this.say('bad', `超轉 ${num(e.rpm)}`, '波太低。揀高一個波，或者慢啲放極子。', 3);
     if (e.type === 'gear' && e.g !== 0) { const c = this.s.car; this.down = e.g > 0 && e.g < this.was; if (Math.abs(c.u) > 2) this.J = { arm: true }; if (e.g === 3 && this.vt) this.tickOff('vtec'); this.vt = false; this.was = e.g; }
@@ -26,6 +27,8 @@ export class Coach {
   update(dt) {
     const s = this.s, c = s.car, rpm = c.rpm, e = c.engaged, one = c.gear === 1 || c.gear === -1, slope = s.world.road.slope || 0; this.ax += (c.ax - this.ax) * Math.min(1, dt / .035);
     if (c.on) this.stall = null; else if (!this.stall) this.L = null;
+    // main beam with somebody in front
+    if (s.el.high && s.others && s.t > (this.dim || 0) && s.others.some(o => { const g = s.traffic.gap(s.at.s, o.s); return g > 4 && g < 150; })) { this.dim = s.t + 40; this.say('warn', '收高燈', '前面有車，高燈會照盲人哋。', 2.8); }
     // launches
     if (c.on && one && Math.abs(c.u) < .15 && !this.L) { this.L = { t: 0, E: 0, min: 1e4, go: false, s0: s.at.s, back: 0 }; }
     if (this.L) { const L = this.L; if (!one || !c.on) this.L = null; else { L.back = Math.min(L.back, (s.at.s - L.s0) * s.dir * Math.sign(c.gear)); if (c.locked && L.go && Math.abs(c.u) > .8) { const kJ = L.E / 1000; if (L.min < 700) { this.say('warn', '差啲死火', `轉數跌到 ${num(Math.round(L.min / 10) * 10)}。喺咬合點停耐少少，或者加少少油。`, 3.6); this.last = '拖轉'; } else if (kJ > 22 + slope * 160) { this.say('warn', '磨得太耐', `極子食咗 ${kJ.toFixed(0)} kJ，用咗 ${L.t.toFixed(1)} 秒。少啲油，放快少少。`, 3.6); this.last = '磨多咗'; } else { this.say('good', slope > .07 ? '斜路起步，靚！' : '起步乾淨', `${L.t.toFixed(1)} 秒，${kJ.toFixed(1)} kJ，最低 ${num(Math.round(L.min / 10) * 10)} 轉${L.back < -.25 ? `，溜後咗 ${(-L.back).toFixed(1)} 米` : ''}。`, 3.6); this.last = '乾淨'; if (s.mode === 'manual' && c.gear === 1) this.tickOff(slope > .07 && L.back > -.35 ? 'hill' : 'flat'); } this.L = null; } else if (c.tcap > 5 && !c.locked) { L.go = true; L.t += dt; L.E += Math.abs(c.tc * c.slipC) * dt; L.min = Math.min(L.min, rpm); } } }

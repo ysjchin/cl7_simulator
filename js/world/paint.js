@@ -99,7 +99,7 @@ export const towers = (night = 1, seed = 4, wall = [172, 160, 150]) => canvas(51
       for (const [wx, ww] of b % 2 ? [[12, 40]] : [[8, 18], [34, 22]]) { const on = r() < (night ? .34 : 0), c = r(); g.fillStyle = on ? (c < .62 ? `rgb(255,${196 + r() * 40 | 0},${120 + r() * 50 | 0})` : c < .9 ? `rgb(${214 + r() * 30 | 0},232,255)` : 'rgb(255,150,90)') : night ? 'rgb(24,27,36)' : `rgb(${70 + r() * 30 | 0},${84 + r() * 30 | 0},${94 + r() * 30 | 0})`; g.fillRect(x + wx, y + 15, ww, 30); if (on && r() < .5) { g.fillStyle = 'rgba(60,40,30,.45)'; g.fillRect(x + wx, y + 15, ww * r(), 30); } g.fillStyle = 'rgba(0,0,0,.5)'; g.fillRect(x + wx + ww / 2 - 1, y + 15, 2, 30); }
       if (r() < .5) { g.fillStyle = night ? 'rgb(66,66,70)' : 'rgb(206,206,202)'; g.fillRect(x + 2, y + 47, 13, 9); } } }
 });
-export const lightPool = () => canvas(256, 256, (g, w, h) => { g.fillStyle = '#000'; g.fillRect(0, 0, w, h); for (const x of [w * .78]) for (const y of [-h / 2, h / 2, h * 1.5]) { g.save(); g.translate(x, y); g.scale(1, .62); const l = g.createRadialGradient(0, 0, 4, 0, 0, w * .98); l.addColorStop(0, 'rgba(255,196,128,1)'); l.addColorStop(.35, 'rgba(255,170,96,.48)'); l.addColorStop(1, 'rgba(255,150,80,0)'); g.fillStyle = l; g.fillRect(-w * 2, -h * 3, w * 4, h * 6); g.restore(); } });
+export const lightPool = (tones = ['255,196,128', '255,170,96', '255,150,80']) => canvas(256, 256, (g, w, h) => { g.fillStyle = '#000'; g.fillRect(0, 0, w, h); for (const x of [w * .78]) for (const y of [-h / 2, h / 2, h * 1.5]) { g.save(); g.translate(x, y); g.scale(1, .62); const l = g.createRadialGradient(0, 0, 4, 0, 0, w * .98); l.addColorStop(0, `rgba(${tones[0]},1)`); l.addColorStop(.35, `rgba(${tones[1]},.48)`); l.addColorStop(1, `rgba(${tones[2]},0)`); g.fillStyle = l; g.fillRect(-w * 2, -h * 3, w * 4, h * 6); g.restore(); } });
 export const glow = () => canvas(64, 64, g => { const l = g.createRadialGradient(32, 32, 1, 32, 32, 32); l.addColorStop(0, 'rgba(255,255,255,1)'); l.addColorStop(.18, 'rgba(255,255,255,.75)'); l.addColorStop(.45, 'rgba(255,255,255,.16)'); l.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = l; g.fillRect(0, 0, 64, 64); });
 
 // four shop houses side by side, each 10 m wide and 16 m tall
@@ -137,6 +137,14 @@ export const facades = () => canvas(2048, 1024, (g, W, H) => {
     g.fillStyle = 'rgba(0,0,0,.4)'; g.fillRect(6, Y(3.55), w - 12, 14); g.fillStyle = S.bg; g.fillRect(6, Y(4.7), w - 12, 1.12 * my); g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 3; g.strokeRect(10, Y(4.7) + 4, w - 20, 1.12 * my - 8); g.letterSpacing = '10px'; T(S.sign, w / 2 - (S.sign.length > 2 ? 62 : 60), Y(4.12), 54, S.fg); g.letterSpacing = '2px'; T(S.sub, w / 2 + (S.sign.length > 2 ? 168 : 128), Y(4.10), 34, S.fg, FONT, 600); g.letterSpacing = '0px';
     g.restore();
   });
+});
+// what those fronts give off after dark: signs, open shops, some of the flats upstairs. Same layout as above
+export const facadeLights = day => canvas(1024, 512, g => {
+  const r = rng(31), w = 512, H = 1024, m = 51.2, my = 64, Y = y => H - y * my; g.scale(.5, .5); g.fillStyle = '#000'; g.fillRect(0, 0, 2048, H);
+  for (let i = 0; i < 4; i++) { g.fillStyle = '#fff'; g.fillRect(i * w + 6, Y(4.7), w - 12, 1.12 * my); if (i !== 1) { const l = g.createLinearGradient(0, Y(3.45), 0, H); l.addColorStop(0, '#fff'); l.addColorStop(1, '#8c8c8c'); g.fillStyle = l; g.fillRect(i * w + 16, Y(3.45), w - 32, 3.45 * my); } }
+  g.globalCompositeOperation = 'multiply'; g.drawImage(day, 0, 0, 2048, H); g.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < 4; i++) { if (i !== 1) { g.fillStyle = i === 2 ? 'rgba(255,196,120,.22)' : 'rgba(200,226,240,.20)'; g.fillRect(i * w + 16, Y(3.45), w - 32, 3.45 * my); }
+    for (let f = 0; f < 4; f++) for (let b = 0; b < 3; b++) { if (r() > .52) continue; const x = i * w + (.55 + b * 3.15) * m, ww = 2.35 * m, y = Y(4.9 + f * 2.95 + 2.1), hh = 1.5 * my, c = r() < .66 ? [255, 206, 138] : [214, 232, 240], q = .45 + r() * .5; for (let k = 0; k < 3; k++) { const l = g.createLinearGradient(0, y, 0, y + hh), a = q * (r() < .3 ? .45 : 1); l.addColorStop(0, `rgba(${c},${a})`); l.addColorStop(1, `rgba(${c},${a * .55})`); g.fillStyle = l; g.fillRect(x + k * ww / 3 + 2, y + 2, ww / 3 - 4, hh - 4); } } }
 });
 // old masonry retaining wall, 6 m × 6 m
 export const masonry = () => canvas(512, 512, (g, w, h) => {

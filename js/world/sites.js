@@ -12,9 +12,9 @@ function trace(parts, step = 30) {
 }
 
 export const SITES = [
-  { id: 'lane', name: '訓練斜路', note: '練咬合點、平路同斜路起步', time: 'day' },
-  { id: 'highway', name: '高速公路', note: '0–100、0–400、煞停距離', time: 'dusk' },
-  { id: 'touge', name: '山路', note: '封閉山道，計圈速', time: 'day' },
+  { id: 'lane', name: '訓練斜路', note: '練咬合點、平路同斜路起步' },
+  { id: 'highway', name: '高速公路', note: '0–100、0–400、煞停距離' },
+  { id: 'touge', name: '山路', note: '封閉山道，計圈速' },
 ];
 
 const TOUGE = [

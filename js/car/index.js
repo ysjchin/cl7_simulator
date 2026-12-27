@@ -147,6 +147,8 @@ export class Car {
     this.pose(null, 0);
   }
   // hide what a camera inside the car should not see, or does not need
+  // the roof keeps most of the sky off the dashboard, so the cabin gets its own, weaker reflection. lift: daylight thrown back up at the roof lining
+  shade(env, k = 1, lift = 0) { const M = this.M; for (const n of ['dash', 'door', 'leather', 'suede', 'cloth', 'seatSide', 'carpet', 'headliner', 'dashTrim', 'silver']) Object.assign(M[n], { envMap: env, envMapIntensity: k }); M.headliner.emissive.set('#b9b5ac'); M.headliner.emissiveIntensity = lift; }
   inside(on) { this.M.headliner.side = THREE.DoubleSide; this.cockpit = on; }
   dispose() { this.cluster.dispose(); this.group.traverse(o => { if (o.isSprite) o.material.dispose(); else o.geometry?.dispose(); }); for (const m of Object.values(this.M)) m.dispose(); }
 }

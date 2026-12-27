@@ -25,7 +25,7 @@ const STILL = { on: false, crank: 0, u: 0, ctl: { steer: 0, hand: 1 } };        
 
 class Drive {
   constructor(app) {
-    const st = app.st, S = st.set; this.app = app; this.world = app.stage.drive(S.site, { slope: S.site === 'lane' ? S.slope : 0, traffic: S.traffic }); app.stage.view = CAMS.includes(S.view) ? S.view : 'cabin';
+    const st = app.st, S = st.set; this.app = app; this.world = app.stage.drive(S.site, { slope: S.site === 'lane' ? S.slope : 0, traffic: S.traffic, night: S.night }); app.stage.view = CAMS.includes(S.view) ? S.view : 'cabin';
     this.s = new Session({ spec: app.stage.spec, world: this.world, site: S.site, mode: S.mode, steer: this.steer(S), sweep: app.sweep, odo: st.odo, lamps: this.world.sky.p.lights ? 2 : 0 }); this.best = st.best[st.sheet] ||= {}; this.coach = new Coach(this.s, st.done, id => { app.save(); this.hud.pop('✓'); note(`練習完成：${DRILLS.find(d => d.id === id).name}`); });
     this.hud = new Hud(this.s, this.coach, S, this.best, { menu: () => app.pause(), camera: () => this.camera(), sound: () => { S.sound = !S.sound; app.applySettings(); app.save(); }, sw: (k, on) => this.sw(k, on), lamps: () => app.pause(lampsPane) });
     this.ctl = new Controls(this.s, S, { gear: (why, g) => { if (!why && S.mode !== 'auto') app.sound.event('clunk'); void g; }, menu: () => app.pause(), camera: () => this.camera(), start: why => { if (why === 'clutch') this.coach.say('warn', '踩低極子先', '入咗波，要踩盡極子先著到車。', 2.4); }, big: t => this.hud.pop(t), lane: d => this.s.shiftLane(d), sw: (k, on) => this.sw(k, on) });

@@ -32,9 +32,10 @@ export function instances(geo, mat, list) {
   const m = new THREE.InstancedMesh(geo, mat, list.length), M = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), s = new THREE.Vector3(), c = new THREE.Color();
   list.forEach((t, i) => { e.set(t[8] || 0, t[3] || 0, 0, 'YXZ'); q.setFromEuler(e); M.compose(p.set(t[0], t[1], t[2]), q, s.set(t[4] ?? 1, t[5] ?? 1, t[6] ?? 1)); m.setMatrixAt(i, M); if (t[7]) m.setColorAt(i, c.set(t[7])); }); m.frustumCulled = false; return m;
 }
-// crossed cards for a tree, base at y = 0, one unit tall; k = which of the four pictures
-export function treeCards(k, planes = 2) {
+// crossed cards for a tree, base at y = 0, one unit tall; k = which of the four pictures.
+// By day they take the light of the sky; `facing` turns each card to the headlamps instead
+export function treeCards(k, planes = 2, facing = false) {
   const pos = [], uv = [], nor = [], idx = [], u0 = k / 4 + .002, u1 = (k + 1) / 4 - .002; let o = 0;
-  for (let i = 0; i < planes; i++) { const a = i / planes * Math.PI + .3, x = Math.cos(a) * .5, z = Math.sin(a) * .5; pos.push(-x, 0, -z, x, 0, z, x, 1, z, -x, 1, -z); uv.push(u0, 0, u1, 0, u1, 1, u0, 1); for (let q = 0; q < 4; q++) nor.push(0, 1, 0); idx.push(o, o + 1, o + 2, o, o + 2, o + 3); o += 4; }
+  for (let i = 0; i < planes; i++) { const a = i / planes * Math.PI + .3, x = Math.cos(a) * .5, z = Math.sin(a) * .5; pos.push(-x, 0, -z, x, 0, z, x, 1, z, -x, 1, -z); uv.push(u0, 0, u1, 0, u1, 1, u0, 1); for (let q = 0; q < 4; q++) nor.push(...(facing ? [-2 * z, .25, 2 * x] : [0, 1, 0])); idx.push(o, o + 1, o + 2, o, o + 2, o + 3); o += 4; }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setIndex(idx); return g;
 }
